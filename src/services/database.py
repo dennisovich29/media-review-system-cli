@@ -1,21 +1,67 @@
 """
-Central SQLite database connection and schema management.
+Central PostgreSQL database connection and schema management.
 All tables are created once on first import / instantiation.
 """
 
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import os
+from . import redis as redis_service
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "data", "media_review.db")
+# Connection string - set via environment variable or use default
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://reviewuser:yourpassword@localhost:5432/reviewdb"
+)
 
 
-def get_connection() -> sqlite3.Connection:
-    """Return a connection to the shared SQLite database."""
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row  # rows behave like dicts
-    conn.execute("PRAGMA foreign_keys = ON")
+def get_connection() -> psycopg.Connection:
+    """Return a connection to PostgreSQL database."""
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
     return conn
+
+
+# ═══════════════════════════════════════════════════════════════
+# CACHED LOOKUPS - Redis-backed caching for frequently accessed data
+# ═══════════════════════════════════════════════════════════════
+
+def _query_user_id(user_name: str) -> int | None:
+    """Database query for user ID by name."""
+    conn = get_connection()
+    cur = conn.cursor()
+    row = cur.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
+    conn.close()
+    return row["id"] if row else None
+
+
+def _query_media_genre(media_name: str) -> str | None:
+    """Database query for media genre by name."""
+    conn = get_connection()
+    cur = conn.cursor()
+    row = cur.execute("SELECT genre FROM media_all WHERE name = %s", (media_name,)).fetchone()
+    conn.close()
+    return row["genre"] if row else None
+
+
+def get_user_id_by_name(user_name: str) -> int | None:
+    """
+    Redis cached lookup for user ID by name.
+    Falls back to database query on cache miss.
+    """
+    return redis_service.get_user_id_by_name(user_name, _query_user_id)
+
+
+def get_media_genre(media_name: str) -> str | None:
+    """
+    Redis cached lookup for media genre by name.
+    Falls back to database query on cache miss.
+    """
+    return redis_service.get_media_genre(media_name, _query_media_genre)
+
+
+def clear_lookup_cache():
+    """Clear Redis cached lookups when data changes."""
+    redis_service.clear_lookup_cache()
 
 
 def init_db():
@@ -23,68 +69,111 @@ def init_db():
     conn = get_connection()
     cur = conn.cursor()
 
-    cur.executescript(
-        """
+    # Enable case-insensitive text extension
+    cur.execute("CREATE EXTENSION IF NOT EXISTS citext")
+
+    # Create tables
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS users (
-            id   INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT    NOT NULL UNIQUE COLLATE NOCASE
-        );
+            id   SERIAL PRIMARY KEY,
+            name CITEXT NOT NULL UNIQUE
+        )
+    """)
 
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS user_subscriptions (
-            id       INTEGER PRIMARY KEY AUTOINCREMENT,
+            id       SERIAL PRIMARY KEY,
             user_id  INTEGER NOT NULL,
-            genre    TEXT    NOT NULL COLLATE NOCASE,
-            FOREIGN KEY (user_id) REFERENCES users(id),
+            genre    CITEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
             UNIQUE (user_id, genre)
-        );
+        )
+    """)
 
-        CREATE TABLE IF NOT EXISTS media (
-            id           INTEGER PRIMARY KEY AUTOINCREMENT,
-            name         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-            genre        TEXT    NOT NULL COLLATE NOCASE,
-            media_type   TEXT    NOT NULL DEFAULT 'movie' COLLATE NOCASE,
-            creator      TEXT    NOT NULL DEFAULT '' COLLATE NOCASE,
-            studio       TEXT    NOT NULL DEFAULT '' COLLATE NOCASE,
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS movies (
+            id           SERIAL PRIMARY KEY,
+            name         CITEXT NOT NULL UNIQUE,
+            genre        CITEXT NOT NULL,
+            creator      CITEXT NOT NULL DEFAULT '',
+            studio       CITEXT NOT NULL DEFAULT '',
             release_year INTEGER NOT NULL DEFAULT 0,
             seasons      INTEGER NOT NULL DEFAULT 0
-        );
+        )
+    """)
 
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS songs (
+            id           SERIAL PRIMARY KEY,
+            name         CITEXT NOT NULL UNIQUE,
+            genre        CITEXT NOT NULL,
+            creator      CITEXT NOT NULL DEFAULT '',
+            studio       CITEXT NOT NULL DEFAULT '',
+            release_year INTEGER NOT NULL DEFAULT 0,
+            seasons      INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS webshows (
+            id           SERIAL PRIMARY KEY,
+            name         CITEXT NOT NULL UNIQUE,
+            genre        CITEXT NOT NULL,
+            creator      CITEXT NOT NULL DEFAULT '',
+            studio       CITEXT NOT NULL DEFAULT '',
+            release_year INTEGER NOT NULL DEFAULT 0,
+            seasons      INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS reviews (
-            id         INTEGER  PRIMARY KEY AUTOINCREMENT,
-            media_name TEXT     NOT NULL COLLATE NOCASE,
-            user_name  TEXT     NOT NULL COLLATE NOCASE,
-            rating     REAL     NOT NULL CHECK (rating >= 1 AND rating <= 5),
-            comment    TEXT     NOT NULL,
-            created_at DATETIME NOT NULL DEFAULT (datetime('now', 'localtime'))
-        );
+            id         SERIAL PRIMARY KEY,
+            media_name CITEXT NOT NULL,
+            user_name  CITEXT NOT NULL,
+            rating     NUMERIC(3,1) NOT NULL CHECK (rating >= 1 AND rating <= 5),
+            comment    TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT NOW()
+        )
+    """)
 
+    cur.execute("""
         CREATE TABLE IF NOT EXISTS notifications (
-            id         INTEGER  PRIMARY KEY AUTOINCREMENT,
-            user_id    INTEGER  NOT NULL,
-            message    TEXT     NOT NULL,
-            media_name TEXT     NOT NULL COLLATE NOCASE,
-            is_read    INTEGER  NOT NULL DEFAULT 0,
-            created_at DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
-            FOREIGN KEY (user_id) REFERENCES users(id)
-        );
+            id         SERIAL PRIMARY KEY,
+            user_id    INTEGER NOT NULL,
+            message    TEXT NOT NULL,
+            media_name CITEXT NOT NULL,
+            is_read    BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
 
-        CREATE TABLE IF NOT EXISTS trending_cache (
-            media_name TEXT     PRIMARY KEY COLLATE NOCASE,
-            avg_rating REAL     NOT NULL,
-            review_count INTEGER NOT NULL,
-            last_updated DATETIME NOT NULL DEFAULT (datetime('now', 'localtime'))
-        );
+    # Create view
+    cur.execute("""
+        CREATE OR REPLACE VIEW media_all AS
+            SELECT id, name, genre, 'movie'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM movies
+            UNION ALL
+            SELECT id, name, genre, 'song'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM songs
+            UNION ALL
+            SELECT id, name, genre, 'webshow'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM webshows
+    """)
 
-        CREATE TABLE IF NOT EXISTS genre_top_cache (
-            genre      TEXT     NOT NULL COLLATE NOCASE,
-            media_name TEXT     NOT NULL COLLATE NOCASE,
-            avg_rating REAL     NOT NULL,
-            review_count INTEGER NOT NULL,
-            last_updated DATETIME NOT NULL DEFAULT (datetime('now', 'localtime')),
-            PRIMARY KEY (genre, media_name)
-        );
-        """
-    )
+    # Create indexes for performance
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_media_name ON reviews(media_name)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_user_name ON reviews(user_name)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_rating ON reviews(rating)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read)")
+    
+    # Full-text search indexes for fast LIKE-style queries
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_movies_name_fts ON movies USING gin(to_tsvector('english', name))")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_songs_name_fts ON songs USING gin(to_tsvector('english', name))")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_webshows_name_fts ON webshows USING gin(to_tsvector('english', name))")
+
     conn.commit()
     conn.close()
 

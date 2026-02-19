@@ -6,7 +6,7 @@ the media's genre.
 """
 
 from typing import Optional
-from services.database import get_connection
+from services.database import get_connection, get_user_id_by_name, get_media_genre, clear_lookup_cache
 
 
 class NotificationService:
@@ -27,28 +27,22 @@ class NotificationService:
         Returns:
             Number of notifications created
         """
-        conn = get_connection()
-        cur = conn.cursor()
+        # Use cached lookup for media genre (optimization)
+        genre = get_media_genre(media_name)
         
-        # Get media genre
-        media_row = cur.execute(
-            "SELECT genre FROM media WHERE name = ? COLLATE NOCASE",
-            (media_name,)
-        ).fetchone()
-        
-        if not media_row:
-            conn.close()
+        if not genre:
             return 0
         
-        genre = media_row["genre"]
+        conn = get_connection()
+        cur = conn.cursor()
         
         # Find users subscribed to this genre (exclude the reviewer)
         subscribers = cur.execute("""
             SELECT DISTINCT u.id, u.name
             FROM users u
             JOIN user_subscriptions us ON u.id = us.user_id
-            WHERE LOWER(us.genre) = LOWER(?)
-              AND LOWER(u.name) != LOWER(?)
+            WHERE us.genre = %s
+              AND u.name != %s
         """, (genre, reviewer_name)).fetchall()
         
         # Create notifications
@@ -58,7 +52,7 @@ class NotificationService:
         for sub in subscribers:
             cur.execute("""
                 INSERT INTO notifications (user_id, message, media_name, is_read)
-                VALUES (?, ?, ?, 0)
+                VALUES (%s, %s, %s, FALSE)
             """, (sub["id"], message, media_name))
             count += 1
         
@@ -77,31 +71,27 @@ class NotificationService:
         Returns:
             List of notification dicts with id, message, media_name, is_read, created_at
         """
+        # Use cached lookup for user_id (optimization)
+        user_id = get_user_id_by_name(user_name)
+        
+        if not user_id:
+            raise ValueError(f"User '{user_name}' not found.")
+        
         conn = get_connection()
         cur = conn.cursor()
-        
-        # Get user_id
-        user_row = cur.execute(
-            "SELECT id FROM users WHERE name = ? COLLATE NOCASE",
-            (user_name,)
-        ).fetchone()
-        
-        if not user_row:
-            conn.close()
-            raise ValueError(f"User '{user_name}' not found.")
         
         query = """
             SELECT id, message, media_name, is_read, created_at
             FROM notifications
-            WHERE user_id = ?
+            WHERE user_id = %s
         """
         
         if unread_only:
-            query += " AND is_read = 0"
+            query += " AND is_read = FALSE"
         
         query += " ORDER BY created_at DESC"
         
-        rows = cur.execute(query, (user_row["id"],)).fetchall()
+        rows = cur.execute(query, (user_id,)).fetchall()
         conn.close()
         
         return [dict(row) for row in rows]
@@ -117,31 +107,27 @@ class NotificationService:
         Returns:
             Number of notifications marked as read
         """
+        # Use cached lookup for user_id (optimization)
+        user_id = get_user_id_by_name(user_name)
+        
+        if not user_id:
+            raise ValueError(f"User '{user_name}' not found.")
+        
         conn = get_connection()
         cur = conn.cursor()
-        
-        # Get user_id
-        user_row = cur.execute(
-            "SELECT id FROM users WHERE name = ? COLLATE NOCASE",
-            (user_name,)
-        ).fetchone()
-        
-        if not user_row:
-            conn.close()
-            raise ValueError(f"User '{user_name}' not found.")
         
         if notification_id:
             cur.execute("""
                 UPDATE notifications
-                SET is_read = 1
-                WHERE id = ? AND user_id = ?
-            """, (notification_id, user_row["id"]))
+                SET is_read = TRUE
+                WHERE id = %s AND user_id = %s
+            """, (notification_id, user_id))
         else:
             cur.execute("""
                 UPDATE notifications
-                SET is_read = 1
-                WHERE user_id = ? AND is_read = 0
-            """, (user_row["id"],))
+                SET is_read = TRUE
+                WHERE user_id = %s AND is_read = FALSE
+            """, (user_id,))
         
         count = cur.rowcount
         conn.commit()
