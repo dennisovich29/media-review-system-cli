@@ -46,7 +46,7 @@ def main():
         # Ask to mark as read
         mark_read_input = input("\nMark all as read? (y/n, default=n): ").strip().lower()
         if mark_read_input == "y":
-            count = notification_service.mark_as_read(user_name)
+            count = notification_service.mark_as_read(user.user_name)
             print(f"✔ Marked {count} notification(s) as read")
 
     except ValueError as e:
