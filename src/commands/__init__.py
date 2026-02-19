@@ -1,0 +1,5 @@
+from .user_commands import register_user_commands
+from .media_commands import register_media_commands
+from .review_commands import register_review_commands
+from .recommendation_commands import register_recommendation_commands
+from .notification_commands import register_notification_commands
