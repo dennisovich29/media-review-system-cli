@@ -1,7 +1,11 @@
 [project]
 name = "reviewsystemcli"
 version = "0.1.0"
-description = "Add your description here"
+description = "Media Review System CLI"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+	"faker",
+	"psycopg[binary]>=3.0",  # PostgreSQL driver
+	"redis>=5.0",  # Redis for distributed caching
+]
