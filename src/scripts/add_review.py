@@ -6,30 +6,19 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from services.review_service import ReviewService
 from services.media_service import MediaService
-from services.user_service import UserService
 from services.notification_service import NotificationService
+from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
     notification_service = NotificationService()
     review_service = ReviewService(notification_service=notification_service)
     media_service = MediaService()
-    user_service = UserService()
 
     # Ask who is reviewing
-    user_name = input("Who is reviewing? Enter username: ").strip()
-
-    if not user_name:
-        print("✘ Username cannot be empty.")
-        return
-
-    # Verify user exists
-    user = user_service.get_user_by_name(user_name)
+    user = prompt_and_validate_user("Who is reviewing? Enter username: ")
     if not user:
-        print(f"✘ User '{user_name}' not found. Create user first.")
         return
-
-    print(f"✔ User found: ID={user.id}, Name={user.name}")
 
     # Ask which media
     media_name = input("What media are you reviewing? Enter media name: ").strip()
@@ -64,7 +53,7 @@ def main():
         return
 
     try:
-        review = review_service.add_review(media_name, user_name, rating, comment)
+        review = review_service.add_review(media_name, user.user_name, rating, comment)
         print(f"✔ Review added: {review}")
     except ValueError as e:
         print(f"✘ {e}")

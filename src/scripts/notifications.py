@@ -5,42 +5,33 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from services.notification_service import NotificationService
-from services.user_service import UserService
+from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
-    user_service = UserService()
     notification_service = NotificationService()
 
     # Ask for username
-    user_name = input("Enter username to get notifications: ").strip()
-
-    if not user_name:
-        print("✘ Username cannot be empty.")
-        return
-
-    # Verify user exists
-    user = user_service.get_user_by_name(user_name)
+    user = prompt_and_validate_user("Enter username to get notifications: ")
     if not user:
-        print(f"✘ User '{user_name}' not found.")
         return
 
-    print(f"✔ User found: ID={user.id}, Name={user.name}\n")
+    print()  # Add blank line
 
     # Ask if they want unread only
     unread_input = input("Show only unread notifications? (y/n, default=n): ").strip().lower()
     unread_only = unread_input == "y"
 
     try:
-        notifications = notification_service.get_user_notifications(user_name, unread_only)
+        notifications = notification_service.get_user_notifications(user.name, unread_only)
 
         if not notifications:
             status = "unread" if unread_only else ""
-            print(f"No {status} notifications for {user_name}".strip())
+            print(f"No {status} notifications for {user.user_name}".strip())
             return
 
         print(f"\n{'='*80}")
-        print(f"Notifications for {user_name} {'(unread only)' if unread_only else ''}")
+        print(f"Notifications for {user.user_name} {'(unread only)' if unread_only else ''}")
         print(f"{'='*80}")
 
         for notif in notifications:

@@ -5,27 +5,18 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from services.review_service import ReviewService
-from services.user_service import UserService
+from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
     review_service = ReviewService()
-    user_service = UserService()
 
     # Ask who is reviewing
-    user_name = input("Who is reviewing multiple items? Enter username: ").strip()
-
-    if not user_name:
-        print("✘ Username cannot be empty.")
-        return
-
-    # Verify user exists
-    user = user_service.get_user_by_name(user_name)
+    user = prompt_and_validate_user("Who is reviewing multiple items? Enter username: ")
     if not user:
-        print(f"✘ User '{user_name}' not found. Create user first.")
         return
 
-    print(f"✔ User found: ID={user.id}, Name={user.name}\n")
+    print()  # Add blank line after user validation
 
     # Ask for file name
     file_name = input("Enter CSV file name (with path): ").strip()
@@ -54,7 +45,7 @@ def main():
 
         reviews = review_service.bulk_review_from_file(
             file_name,
-            user_name,
+            user.user_name,
             use_threading=use_threading,
             max_workers=max_workers,
         )

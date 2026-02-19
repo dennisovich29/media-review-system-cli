@@ -3,7 +3,7 @@ from models.media import Media, MediaFactory
 
 
 class MediaService:
-    """Manages media items via SQLite – uses MediaFactory for reconstruction."""
+    """Manages media items via PostgreSQL – uses MediaFactory for reconstruction."""
 
     _TABLE_BY_TYPE = {
         "movie": "movies",
