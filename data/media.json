@@ -1,0 +1,12 @@
+[
+  {"id": 1, "name": "Inception", "genre": "scifi"},
+  {"id": 2, "name": "The Dark Knight", "genre": "action"},
+  {"id": 3, "name": "Interstellar", "genre": "scifi"},
+  {"id": 4, "name": "Parasite", "genre": "thriller"},
+  {"id": 5, "name": "The Godfather", "genre": "drama"},
+  {"id": 6, "name": "Avengers Endgame", "genre": "action"},
+  {"id": 7, "name": "Spirited Away", "genre": "animation"},
+  {"id": 8, "name": "The Shawshank Redemption", "genre": "drama"},
+  {"id": 9, "name": "Pulp Fiction", "genre": "thriller"},
+  {"id": 10, "name": "Your Name", "genre": "animation"}
+]

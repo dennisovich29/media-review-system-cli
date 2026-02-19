@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "name": "dennis",
+    "subscriptions": []
+  },
+  {
+    "id": 2,
+    "name": "Alice",
+    "subscriptions": [
+      "scifi",
+      "action"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "Bob",
+    "subscriptions": [
+      "drama",
+      "thriller"
+    ]
+  }
+]

@@ -1,0 +1,58 @@
+[
+  {
+    "id": 1,
+    "media_name": "Inception",
+    "user_name": "Alice",
+    "rating": 5.0,
+    "comment": "Mind-bending masterpiece",
+    "created_at": "2026-02-18T23:23:23.344730"
+  },
+  {
+    "id": 2,
+    "media_name": "The Godfather",
+    "user_name": "Bob",
+    "rating": 5.0,
+    "comment": "Timeless classic",
+    "created_at": "2026-02-18T23:23:23.344783"
+  },
+  {
+    "id": 3,
+    "media_name": "Parasite",
+    "user_name": "Bob",
+    "rating": 4.0,
+    "comment": "Brilliant thriller",
+    "created_at": "2026-02-18T23:23:23.344788"
+  },
+  {
+    "id": 4,
+    "media_name": "The Dark Knight",
+    "user_name": "Alice",
+    "rating": 5.0,
+    "comment": "Best superhero film",
+    "created_at": "2026-02-18T23:23:23.344791"
+  },
+  {
+    "id": 5,
+    "media_name": "Inception",
+    "user_name": "Bob",
+    "rating": 5.0,
+    "comment": "Mind-bending masterpiece",
+    "created_at": "2026-02-18T23:23:23.345070"
+  },
+  {
+    "id": 6,
+    "media_name": "The Dark Knight",
+    "user_name": "Bob",
+    "rating": 4.0,
+    "comment": "Great action sequences",
+    "created_at": "2026-02-18T23:23:23.346170"
+  },
+  {
+    "id": 7,
+    "media_name": "Interstellar",
+    "user_name": "Bob",
+    "rating": 5.0,
+    "comment": "Beautiful visuals and story",
+    "created_at": "2026-02-18T23:23:23.346680"
+  }
+]
