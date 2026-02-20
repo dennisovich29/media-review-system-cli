@@ -44,6 +44,7 @@ A PostgreSQL-backed, CLI-driven media review and recommendation platform built w
 4. **Flexibility:** Supports multiple data structures (strings, hashes, sets, sorted sets)
 
 
+
 ## Architecture Overview
 
 The system is organized as a classic layered architecture. Each layer has a single, well-defined responsibility and only communicates with the layer directly below it.
@@ -825,27 +826,6 @@ uv run python main.py --user-activity
 - [src/utils/cache_config.py](src/utils/cache_config.py) — Centralized cache TTL (10 min), key prefixes, Redis connection settings
 
 
----
-
-## Feature Summary
-
-### Base Features
-✅ **User Management** — Simple user creation with uniqueness validation  
-✅ **PostgreSQL** — High-performance relational database with advanced features  
-✅ **Redis** — Distributed caching with unified 10-minute TTL and pattern-based invalidation  
-✅ **Multithreading** — Configurable worker threads for bulk review processing (default: 4, up to 8 tested)  
-✅ **Factory Pattern** — Centralized service creation with dependency injection  
-✅ **Observer Pattern** — Decoupled notification system for new reviews  
-
-### Advanced Features
-✅ **Voting System** — Upvote/downvote reviews with duplicate prevention and self-vote blocking  
-✅ **Credibility-Weighted Rating** — Community-validated ratings (±10% per net vote)  
-✅ **Recommendation System** — 3-tier cached (Redis→MV→Real-time), hybrid 70/30 genre/trending split  
-✅ **User Report Generation** — Comprehensive activity reports with voting statistics  
-✅ **Genre Subscriptions** — Automatic notifications for reviews in subscribed genres  
-✅ **Polymorphic Media Types** — Abstract factory pattern for movies, songs, webshows  
-✅ **Materialized View Caching** — Auto-refresh every 10 minutes via background daemon  
-✅ **Centralized Cache Config** — Single source TTL (10 min) for all caches ([cache_config.py](src/utils/cache_config.py))  
 
 
 
