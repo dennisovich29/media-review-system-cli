@@ -22,6 +22,8 @@ from scripts import (
     notifications,
     top_rated,
     list_users,
+    list_media,
+    user_activity,
 )
 
 
@@ -34,6 +36,7 @@ def print_help():
     print("  uv run python main.py [--flag]")
     print("\nAvailable flags:")
     print("  --create-user       Create a new user")
+    print("  --list              List all media (with Redis cache)")
     print("  --add-review        Add a single review")
     print("  --bulk-review       Bulk import reviews from CSV")
     print("  --view-reviews      View reviews for a media item")
@@ -43,6 +46,7 @@ def print_help():
     print("  --recommend         Get personalized recommendations")
     print("  --top-rated         View top-rated media")
     print("  --notifications     View user notifications")
+    print("  --user-activity     View your activity report")
     print("  --list-users        List all users")
     print("  --generate-data     Generate fake data (default on first run)")
     print("  --help, -h          Show this help message")
@@ -63,6 +67,7 @@ def main():
     
     # Define all flags
     parser.add_argument("--create-user", action="store_true", help="Create a new user")
+    parser.add_argument("--list", action="store_true", help="List all media")
     parser.add_argument("--add-review", action="store_true", help="Add a single review")
     parser.add_argument("--bulk-review", action="store_true", help="Bulk import reviews from CSV")
     parser.add_argument("--view-reviews", action="store_true", help="View reviews for a media item")
@@ -72,6 +77,7 @@ def main():
     parser.add_argument("--recommend", action="store_true", help="Get personalized recommendations")
     parser.add_argument("--top-rated", action="store_true", help="View top-rated media")
     parser.add_argument("--notifications", action="store_true", help="View user notifications")
+    parser.add_argument("--user-activity", action="store_true", help="View user activity report")
     parser.add_argument("--list-users", action="store_true", help="List all users")
     parser.add_argument("--generate-data", action="store_true", help="Generate fake data")
     parser.add_argument("--help", "-h", action="store_true", help="Show help message")
@@ -86,6 +92,8 @@ def main():
     # Map flags to script functions
     if args.create_user:
         create_user.main()
+    elif args.list:
+        list_media.main()
     elif args.add_review:
         add_review.main()
     elif args.bulk_review:
@@ -104,6 +112,8 @@ def main():
         top_rated.main()
     elif args.notifications:
         notifications.main()
+    elif args.user_activity:
+        user_activity.main()
     elif args.list_users:
         list_users.main()
     elif args.generate_data:

@@ -14,6 +14,13 @@ class Review:
         self.rating = rating
         self.comment = comment
         self.created_at = datetime.now()
+        self.upvotes = 0
+        self.downvotes = 0
+
+    @property
+    def net_score(self) -> int:
+        """Calculate net score (upvotes - downvotes)."""
+        return self.upvotes - self.downvotes
 
     def __repr__(self):
         return (
