@@ -136,15 +136,101 @@ etc.
 
 ## All Commands
 
-| Command | Input | Output | Performance |
-|---------|-------|--------|-------------|
-| Create user | name, subscriptions | User ID, confirmation | N/A |
-| Add review | username, media, rating, comment | Review ID, confirmation | ~0.1s per review |
-| Bulk add reviews | username, CSV file, threading option | Count of reviews added | ~0.025s per review (threaded) |
-| Search media | title | Matching media list | ~0.05s |
-| Get top-rated | (none) | Global top 10 rated media | ~0.02s |
-| Get recommendations | username | Personalized recommendations | ~0.1s |
-| Get notifications | username, unread filter | User's notifications (Observer Pattern) | ~0.05s |
-| List users | (none) | All users | ~0.02s |
-| List media | (none) | All media | ~0.05s |
+All commands are accessed through the main CLI with flags:
+
+```bash
+# Show all available commands
+uv run python src/main.py --help
+```
+
+| Command | Flag | Input | Output | Performance |
+|---------|------|-------|--------|-------------|
+| Show help | `--help` | none | All available commands | N/A |
+| Create user | `--create-user` | name, subscriptions | User confirmation | ~0.1s |
+| List users | `--list-users` | none | All users with stats | ~0.05s |
+| Add review | `--add-review` | username, media, rating, comment | Review confirmation | ~0.1s |
+| View reviews | `--view-reviews` | media name | All reviews with votes | ~0.05s |
+| Media rating | `--media-rating` | media name | Simple & weighted avg | ~0.05s (cached) |
+| Search media | `--search` | title/genre | Matching media list | ~0.05s |
+| Top rated | `--top-rated` | media type, limit | Top rated media | ~0.02s |
+| Recommendations | `--recommend` | username, media type | Personalized list | ~0.1s |
+| Notifications | `--notifications` | username, read filter | User's notifications | ~0.05s |
+| User activity | `--user-activity` | username | Comprehensive report | ~0.2s |
+| Bulk reviews | `bulk_review.py` | username, CSV, threading | Batch import | ~0.025s/review |
+
+### New Command: User Activity Report
+
+**Purpose**: View comprehensive user activity statistics including reviews, votes, and media breakdown.
+
+**Usage**:
+```bash
+uv run python src/main.py --user-activity
+```
+
+**Input**:
+- Username
+
+**Output Sections**:
+1. **Review Statistics**
+   - Total reviews written
+   - Average rating given
+   - Credibility score
+   - Last review date
+
+2. **Voting Statistics**
+   - Total votes cast
+   - Upvotes given
+   - Downvotes given
+   - Upvote rate percentage
+
+3. **Media Breakdown**
+   - Reviews by media type (Movie/Song/WebShow)
+   - Count per type
+
+4. **Recent Reviews** (Last 10)
+   - Media name and type
+   - Rating given
+   - Comment
+   - Vote counts received (⬆/⬇)
+   - Timestamp
+
+5. **Recent Votes** (Last 10)
+   - Vote type (upvote/downvote)
+   - Review details
+   - Review author
+   - Timestamp
+
+**Example Output**:
+```
+╔══════════════════════════════════════════════════════════╗
+║          USER ACTIVITY REPORT: john_doe                  ║
+╚══════════════════════════════════════════════════════════╝
+
+📊 REVIEW STATISTICS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Total Reviews        : 15
+Average Rating       : 4.2/5
+Credibility Score    : 8
+Last Review          : 2024-01-15 14:30:22
+
+🗳️  VOTING STATISTICS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Total Votes          : 42
+Upvotes Given        : 35
+Downvotes Given      : 7
+Upvote Rate          : 83.3%
+
+📺 MEDIA BREAKDOWN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Movie                : 8 reviews
+Song                 : 4 reviews
+WebShow              : 3 reviews
+```
+
+**Implementation Details**:
+- Uses **ReportFactory** pattern
+- Executes 5 optimized SQL queries
+- Aggregates data from multiple tables
+- Formatted display with emojis and borders
+- Fast execution (~0.2s total)
 

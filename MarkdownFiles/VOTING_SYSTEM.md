@@ -93,8 +93,7 @@ CREATE TABLE review_votes (
 
 ### View Reviews with Vote Counts
 ```bash
-cd src/scripts
-uv run python view_reviews.py
+uv run python src/main.py --view-reviews
 ```
 Displays all reviews for a media item with vote information:
 ```
@@ -107,8 +106,7 @@ Posted: 2026-02-19 14:30
 
 ### View Credibility-Adjusted Rating
 ```bash
-cd src/scripts
-uv run python media_rating.py
+uv run python src/main.py --media-rating
 ```
 Shows credibility-weighted average rating for a media item:
 ```
@@ -141,6 +139,7 @@ Credibility Impact: +0.25 rating points
 
 ### Vote on a Review
 ```bash
+**Note**: Voting functionality is implemented but not yet exposed in the CLI. Currently available through direct script:
 cd src/scripts
 uv run python vote_review.py
 ```

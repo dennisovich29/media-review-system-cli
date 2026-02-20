@@ -5,6 +5,7 @@
 ```
 ┌─────────────────────────────────────┐
 │ User executes: uv run python main.py│
+│ with command flags (e.g. --help)    │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
@@ -25,24 +26,31 @@
 │   - Creates all tables if not exist │
 │   - Creates media_all view          │
 │   - Creates indexes (B-tree, GIN)   │
+│   - Creates review_votes table      │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
-│   Import other services              │
+│   Import factory layer               │
+│   - ServiceFactory (singleton)      │
+│   - ReportFactory                   │
+└─────────────────────────────────────┘
+              ↓
+┌─────────────────────────────────────┐
+│   ServiceFactory initializes         │
+│   services on-demand:               │
 │   - UserService                     │
 │   - MediaService                    │
 │   - ReviewService                   │
+│   - VoteService                     │
 │   - NotificationService             │
 │   - RecommendationService           │
+│   - ReportService (new)             │
+│   - CacheService (Redis)            │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
-│   main.py: Run generate_fake_data()  │
-│   (if first time)                   │
-└─────────────────────────────────────┘
-              ↓
-┌─────────────────────────────────────┐
-│   Display available commands         │
+│   main.py: Parse command flags       │
+│   Execute corresponding script      │
 └─────────────────────────────────────┘
 ```
 
@@ -50,7 +58,7 @@
 
 ```
 ┌─────────────────────────────┐
-│ User: create_user.py        │
+│ User: --create-user         │
 └─────────────────────────────┘
            ↓
 ┌─────────────────────────────┐
@@ -62,10 +70,14 @@
 │ (comma-separated)           │
 └─────────────────────────────┘
            ↓
+┌────────────────────────────────────────┐
+│ ServiceFactory.get_user_service()      │
+└────────────────────────────────────────┘
+           ↓
 ┌─────────────────────────────────────┐
 │ UserService.create_user()           │
 │  ├─> INSERT INTO users              │
-│  │    RETURNING id                  │
+│  │    RETURNING id, credibility=0   │
 │  ├─> For each subscription:         │
 │  │    INSERT INTO user_subscriptions│
 │  └─> clear_lookup_cache()           │
@@ -78,7 +90,7 @@
 └─────────────────────────────┘
 ```
 
-## 3. Review Addition Flow (Single)
+## 3. Re--add-review  Flow (Single)
 
 ```
 ┌──────────────────────────────┐
@@ -457,6 +469,68 @@
 └────────────────────────────────┘
 ```
 
+## 12. User Activity Report Flow
+
+```
+┌────────────────────────────────┐
+│ User: --user-activity          │
+└────────────────────────────────┘
+           ↓
+┌────────────────────────────────┐
+│ Input: username                │
+│  └─> Get User (Redis cached)   │
+└────────────────────────────────┘
+           ↓
+┌──────────────────────────────────────────────────┐
+│ ReportFactory.generate_user_activity_report()    │
+│  └─> Uses ServiceFactory.get_report_service()   │
+└──────────────────────────────────────────────────┘
+           ↓
+┌────────────────────────────────────────────────────┐
+│ ReportService.get_user_activity_report()           │
+│                                                    │
+│  Step 1: Review Statistics Query                  │
+│  ├─> COUNT(*) as total_reviews                    │
+│  ├─> AVG(rating) as avg_rating                    │
+│  ├─> MAX(created_at) as last_review               │
+│  └─> User credibility score                       │
+│                                                    │
+│  Step 2: Voting Statistics Query                  │
+│  ├─> COUNT(*) as total_votes                      │
+│  ├─> SUM(upvotes) as total_upvotes                │
+│  ├─> SUM(downvotes) as total_downvotes            │
+│  └─> Calculate upvote_rate                        │
+│                                                    │
+│  Step 3: Media Breakdown Query                    │
+│  ├─> JOIN reviews with media_all                  │
+│  ├─> GROUP BY media_type                          │
+│  └─> COUNT per type (Movie/Song/WebShow)          │
+│                                                    │
+│  Step 4: Recent Reviews Query (Last 10)           │
+│  ├─> SELECT with upvotes/downvotes                │
+│  ├─> ORDER BY created_at DESC                     │
+│  └─> LIMIT 10                                     │
+│                                                    │
+│  Step 5: Recent Votes Query (Last 10)             │
+│  ├─> JOIN review_votes with reviews               │
+│  ├─> ORDER BY voted_at DESC                       │
+│  └─> LIMIT 10                                     │
+└────────────────────────────────────────────────────┘
+           ↓
+┌────────────────────────────────┐
+│ Return aggregated data dict    │
+└────────────────────────────────┘
+           ↓
+┌────────────────────────────────────────┐
+│ Format and Display Report              │
+│  ├─> Review Statistics Section         │
+│  ├─> Voting Statistics Section         │
+│  ├─> Media Breakdown Section           │
+│  ├─> Recent Reviews (with vote counts) │
+│  └─> Recent Votes (with details)       │
+└────────────────────────────────────────┘
+```
+
 ## System Component Interaction
 
 ```
@@ -466,11 +540,21 @@
        │
        ↓
 ┌──────────────────────────────────────┐
+│       Factory Layer (NEW)            │
+│  ┌────────────┬─────────────────┐    │
+│  │ServiceFact.│ ReportFactory   │    │
+│  └────────────┴─────────────────┘    │
+└───────────┬──────────────────────────┘
+            │
+            ↓
+┌──────────────────────────────────────┐
 │         Service Layer                │
 │  ┌────────────┬─────────────────┐    │
 │  │UserService │ MediaService    │    │
 │  ├────────────┼─────────────────┤    │
 │  │ReviewServ. │ NotificationServ│    │
+│  ├────────────┼─────────────────┤    │
+│  │VoteService │ ReportService   │    │
 │  └────────────┴─────────────────┘    │
 └───────────┬──────────────────────────┘
             │
@@ -482,8 +566,11 @@
 │          │  │            │
 │ user_id: │  │ - users    │
 │ {cached} │  │ - reviews  │
-│          │  │ - media    │
-│ genre:   │  │ - notif    │
-│ {cached} │  │ - subs     │
+│          │  │ - votes    │
+│ genre:   │  │ - media    │
+│ {cached} │  │ - notif    │
+│          │  │ - subs     │
+│ rating:  │  │            │
+│ {5min}   │  │            │
 └──────────┘  └────────────┘
 ```

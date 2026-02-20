@@ -41,46 +41,67 @@ uv run python -c "from src.services.database import init_db; init_db()"
 
 ## Application Commands
 
-### Generate Fake Data
+All commands use the unified CLI interface through `main.py`:
+
 ```powershell
-cd src\scripts
-uv run python generate_fake_data.py
+# Show all available commands
+uv run python src/main.py --help
 ```
 
 ### User Management
-```powershell
-# Create new user
-uv run python create_user.py
 
-# List all users (dev only)
-uv run python ..\dev_scripts\list_users.py
+```powershell
+# Create new user with subscriptions
+uv run python src/main.py --create-user
+
+# List all users
+uv run python src/main.py --list-users
+
+# View user activity report (reviews, votes, statistics)
+uv run python src/main.py --user-activity
 ```
 
 ### Review Operations
+
 ```powershell
 # Add single review
-uv run python add_review.py
+uv run python src/main.py --add-review
 
-# Bulk review from CSV
-uv run python bulk_review.py
+# View reviews for a media item
+uv run python src/main.py --view-reviews
+
+# Get credibility-adjusted rating for media
+uv run python src/main.py --media-rating
 ```
 
 ### Search & Discovery
-```powershell
-# Search media by title
-uv run python search.py
 
-# Get recommendations
-uv run python recommend.py
+```powershell
+# Search media by title or genre
+uv run python src/main.py --search
+
+# Get personalized recommendations
+uv run python src/main.py --recommend
 
 # View top rated media
-uv run python top_rated.py
+uv run python src/main.py --top-rated
 ```
 
 ### Notifications
+
 ```powershell
-# Check notifications
-uv run python notifications.py
+# Check user notifications
+uv run python src/main.py --notifications
+```
+
+### Development/Testing
+
+```powershell
+# Generate fake data (50 users, 300 media, 1000 reviews)
+uv run python src/scripts/generate_fake_data.py
+
+# Bulk review from CSV (with multithreading)
+uv run python src/scripts/bulk_review.py
 ```
 
 ## Database Queries

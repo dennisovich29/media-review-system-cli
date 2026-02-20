@@ -35,11 +35,13 @@
 ## 2. User Creation Workflow
 
 ```
-User runs: create_user.py
+User runs: uv run python src/main.py --create-user
    ↓
 Enter username
    ↓
 Enter subscriptions (comma-separated genres)
+   ↓
+ServiceFactory.get_user_service()
    ↓
 UserService.create_user()
    ├─> Insert into PostgreSQL users table
@@ -52,7 +54,7 @@ Return User object
 ## 3. Add Review Workflow
 
 ```
-User runs: add_review.py
+User runs: uv run python src/main.py --add-review
    ↓
 Enter username
    ├─> UserService.get_user_by_name()
@@ -64,11 +66,13 @@ Enter media name
    ↓
 Enter rating (1-5) and comment
    ↓
+ServiceFactory.get_review_service()
+   ↓
 ReviewService.add_review()
    ├─> Insert review into PostgreSQL
-   │   └─> RETURNING id (get new review ID)
+   │   └─> RETURNING id, upvotes, downvotes (get new review data)
    │
-   ├─> NotificationService.notify_new_review()
+   ├─> Observer Pattern: NotificationService.notify_new_review()
    │   ├─> Get media genre (Redis cached)
    │   ├─> Find subscribed users
    │   │   └─> Query user_subscriptions table
@@ -76,7 +80,9 @@ ReviewService.add_review()
    │   └─> For each subscribed user:
    │       └─> Insert notification into PostgreSQL
    │
-   └─> Return Review object
+   ├─> Clear Redis rating cache for this media
+   │
+   └─> Return Review object (with vote counts)
 ```
 
 ## 4. Bulk Review Workflow (with Threading)
@@ -289,8 +295,116 @@ Run: generate_fake_data.py
    └─> ReviewService.add_review()
        └─> Triggers NotificationService for each review
    ↓
-5. Complete
-   └─> Database populated, ready for queries
+5. 12. User Activity Report Workflow
+
+```
+User runs: uv run python src/main.py --user-activity
+   ↓
+Enter username
+   ├─> UserService.get_user_by_name()
+   │   └─> Redis cache → PostgreSQL
+   ↓
+ReportFactory.generate_user_activity_report()
+   ├─> Uses ServiceFactory.get_report_service()
+   │
+   └─> ReportService.get_user_activity_report()
+       │
+       ├─> Query 1: Review Statistics
+       │   ├─> COUNT(*) as total_reviews
+       │   ├─> AVG(rating) as avg_rating
+       │   ├─> MAX(created_at) as last_review_date
+       │   └─> Credibility score calculation
+       │
+       ├─> Query 2: Voting Statistics
+       │   ├─> COUNT(*) as total_votes
+       │   ├─> SUM upvotes and downvotes
+       │   └─> Calculate upvote rate
+       │
+       ├─> Query 3: Media Breakdown
+       │   ├─> JOIN reviews with media_all
+       │   ├─> GROUP BY media_type
+       │   └─> COUNT per type (Movie, Song, WebShow)
+       │
+       ├─> Query 4: Recent Reviews (Last 10)
+       │   ├─> SELECT with upvotes/downvotes
+       │   ├─> ORDER BY created_at DESC
+       │   └─> LIMIT 10
+       │
+       └─> Query 5: Recent Votes (Last 10)
+           ├─> JOIN review_votes with reviews
+           ├─> ORDER BY voted_at DESC
+           └─> LIMIT 10
+   ↓
+Format and Display Report
+   ├─> Review Statistics Section
+   ├─> Voting Statistics Section
+   ├─> Media Breakdown Section
+   ├─> Recent Reviews Section
+   └─> Recent Votes Section
+```
+
+## 13. View Reviews with Voting Workflow
+
+```
+User runs: uv run python src/main.py --view-reviews
+   ↓
+Enter media name
+   ├─> MediaService.search_by_title()
+   │   └─> PostgreSQL full-text search
+   ↓
+ReviewService.get_reviews_by_media()
+   ├─> PostgreSQL query with JOINs:
+   │   SELECT r.*, u.credibility_score,
+   │          r.upvotes, r.downvotes,
+   │          (r.upvotes - r.downvotes) as net_score
+   │   FROM reviews r
+   │   JOIN users u ON r.user_name = u.name
+   │   WHERE r.media_name = %s
+   │   ORDER BY r.created_at DESC
+   │
+   └─> Return list of Review objects with vote data
+   ↓
+Display reviews
+   ├─> Username (credibility score)
+   ├─> Rating (1-5)
+   ├─> Comment
+   ├─> Vote counts: ⬆ {upvotes} ⬇ {downvotes}
+   └─> Net score
+```
+
+## 14. Credibility-Adjusted Rating Workflow
+
+```
+User runs: uv run python src/main.py --media-rating
+   ↓
+Enter media name
+   ↓
+ReviewService.get_credibility_adjusted_rating()
+   │
+   ├─> Check Redis cache first
+   │   └─> Key: "rating:{media_name}"
+   │   └─> TTL: 5 minutes
+   │
+   ├─> On cache MISS:
+   │   ├─> PostgreSQL query:
+   │   │   SELECT 
+   │   │       COUNT(*) as review_count,
+   │   │       ROUND(AVG(r.rating)::numeric, 2) as simple_avg,
+   │   │       ROUND(SUM(r.rating * GREATEST(1, 1 + (r.upvotes - r.downvotes))) / 
+   │   │             SUM(GREATEST(1, 1 + (r.upvotes - r.downvotes)))::numeric, 2) as weighted_avg,
+   │   │       SUM(r.upvotes) as total_upvotes,
+   │   │       SUM(r.downvotes) as total_downvotes
+   │   │   FROM reviews r
+   │   │   WHERE r.media_name = %s
+   │   │
+   │   └─> Store result in Redis cache
+   │
+   └─> Return rating data
+   ↓
+Display results
+   ├─> Simple Average: X.XX/5 (X reviews)
+   ├─> Weighted Average: Y.YY/5 (credibility-adjusted)
+   └─> Total Votes: ⬆ X ⬇ Y
 ```
 
 ## System Architecture Overview
@@ -298,17 +412,29 @@ Run: generate_fake_data.py
 ```
 User Scripts (CLI)
      ↓
+Factory Layer
+     ├─> ServiceFactory (manages all services)
+     └─> ReportFactory (generates reports)
+     ↓
 Service Layer
      ├─> UserService
      ├─> MediaService
-     ├─> ReviewService
+     ├─> ReviewService (with Observer Pattern)
+     ├─> VoteService
      ├─> RecommendationService
-     └─> NotificationService
+     ├─> NotificationService (Observer)
+     └─> ReportService (new)
      ↓
 Caching Layer (Redis)
-     ├─> User ID lookups
-     └─> Media genre lookups
+     ├─> User ID lookups (1 hour TTL)
+     ├─> Media genre lookups (1 hour TTL)
+     └─> Rating calculations (5 min TTL)
      ↓
+Database Layer (PostgreSQL)
+     ├─> users, user_subscriptions
+     ├─> movies, songs, webshows
+     ├─> reviews (with upvotes/downvotes)
+     ├─> review_vote
 Database Layer (PostgreSQL)
      ├─> users, user_subscriptions
      ├─> movies, songs, webshows
