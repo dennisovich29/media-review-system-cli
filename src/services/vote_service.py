@@ -1,6 +1,6 @@
 """Vote service for managing review voting system."""
 from services.database import get_connection
-from services import redis as redis_service
+from utils.redis_helpers import get_redis
 
 
 class VoteService:
@@ -82,9 +82,6 @@ class VoteService:
             ).fetchone()
             
             conn.close()
-            
-            # Invalidate Redis cache for this media's rating
-            redis_service.invalidate_media_rating(review_row["media_name"])
             
             net_score = updated["upvotes"] - updated["downvotes"]
             return {

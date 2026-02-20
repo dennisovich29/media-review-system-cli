@@ -43,10 +43,6 @@ class ReviewService:
         if self._notification_service:
             self._notification_service.notify_new_review(media_name, user_name, rating)
         
-        if self._cache_service:
-            # Optionally refresh cache immediately on new review
-            self._cache_service.ensure_cache_fresh("all")
-        
         return review
 
     def bulk_review_from_file(self, file_path: str, user_name: str, use_threading: bool = True, max_workers: int = 4) -> list[Review]:
@@ -154,6 +150,60 @@ class ReviewService:
         conn.close()
         return [(r["media_name"], r["avg_rating"]) for r in rows]
 
+    def get_credibility_adjusted_rating(self, media_name: str) -> dict:
+        """
+        Get rating analysis with credibility weighting.
+        
+        Returns:
+            Dictionary with simple_avg, weighted_avg, and statistics
+        """
+        conn = get_connection()
+        cur = conn.cursor()
+        
+        # Get all statistics in one query
+        cur.execute("""
+            SELECT 
+                COUNT(*) as total_reviews,
+                ROUND(AVG(rating)::numeric, 2) as simple_avg,
+                SUM(upvotes) as total_upvotes,
+                SUM(downvotes) as total_downvotes,
+                SUM(CASE WHEN (upvotes - downvotes) > 0 THEN 1 ELSE 0 END) as positive_reviews,
+                SUM(CASE WHEN (upvotes - downvotes) < 0 THEN 1 ELSE 0 END) as negative_reviews,
+                SUM(CASE WHEN (upvotes - downvotes) = 0 THEN 1 ELSE 0 END) as neutral_reviews,
+                SUM(rating * GREATEST(1, 1 + (upvotes - downvotes))) / 
+                    NULLIF(SUM(GREATEST(1, 1 + (upvotes - downvotes))), 0) as weighted_avg
+            FROM reviews
+            WHERE LOWER(media_name) = LOWER(%s)
+        """, (media_name,))
+        
+        row = cur.fetchone()
+        conn.close()
+        
+        if not row or row['total_reviews'] == 0:
+            return {
+                "media_name": media_name,
+                "simple_avg": 0.0,
+                "weighted_avg": 0.0,
+                "total_reviews": 0,
+                "total_upvotes": 0,
+                "total_downvotes": 0,
+                "positive_reviews": 0,
+                "negative_reviews": 0,
+                "neutral_reviews": 0
+            }
+        
+        return {
+            "media_name": media_name,
+            "simple_avg": float(row['simple_avg']) if row['simple_avg'] else 0.0,
+            "weighted_avg": round(float(row['weighted_avg']), 2) if row['weighted_avg'] else 0.0,
+            "total_reviews": row['total_reviews'],
+            "total_upvotes": row['total_upvotes'] or 0,
+            "total_downvotes": row['total_downvotes'] or 0,
+            "positive_reviews": row['positive_reviews'] or 0,
+            "negative_reviews": row['negative_reviews'] or 0,
+            "neutral_reviews": row['neutral_reviews'] or 0
+        }
+
     # ── helpers ──────────────────────────────────────────────────
 
     @staticmethod
@@ -162,6 +212,8 @@ class ReviewService:
             row["media_name"], row["user_name"], row["rating"], row["comment"]
         )
         review.id = row["id"]
+        review.upvotes = row.get("upvotes", 0)
+        review.downvotes = row.get("downvotes", 0)
         if row["created_at"]:
             # PostgreSQL returns datetime objects, SQLite returns strings
             if isinstance(row["created_at"], str):

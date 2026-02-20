@@ -1,4 +1,4 @@
-from services.database import get_connection, clear_lookup_cache
+from services.database import get_connection
 from models.user import User
 
 
@@ -22,8 +22,7 @@ class UserService:
                     )
 
             conn.commit()
-            # Clear cache when new user created
-            clear_lookup_cache()
+            # No cache to clear - using direct indexed queries
         except Exception as e:
             conn.rollback()
             if "unique" in str(e).lower():

@@ -1,67 +1,10 @@
 """
-Central PostgreSQL database connection and schema management.
-All tables are created once on first import / instantiation.
+Central PostgreSQL database schema management.
+Imports helper functions from utils for backward compatibility.
 """
 
-import psycopg
-from psycopg.rows import dict_row
-import os
-from . import redis as redis_service
-
-# Connection string - set via environment variable or use default
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://reviewuser:yourpassword@localhost:5432/reviewdb"
-)
-
-
-def get_connection() -> psycopg.Connection:
-    """Return a connection to PostgreSQL database."""
-    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
-    return conn
-
-
-# ═══════════════════════════════════════════════════════════════
-# CACHED LOOKUPS - Redis-backed caching for frequently accessed data
-# ═══════════════════════════════════════════════════════════════
-
-def _query_user_id(user_name: str) -> int | None:
-    """Database query for user ID by name."""
-    conn = get_connection()
-    cur = conn.cursor()
-    row = cur.execute("SELECT id FROM users WHERE name = %s", (user_name,)).fetchone()
-    conn.close()
-    return row["id"] if row else None
-
-
-def _query_media_genre(media_name: str) -> str | None:
-    """Database query for media genre by name."""
-    conn = get_connection()
-    cur = conn.cursor()
-    row = cur.execute("SELECT genre FROM media_all WHERE name = %s", (media_name,)).fetchone()
-    conn.close()
-    return row["genre"] if row else None
-
-
-def get_user_id_by_name(user_name: str) -> int | None:
-    """
-    Redis cached lookup for user ID by name.
-    Falls back to database query on cache miss.
-    """
-    return redis_service.get_user_id_by_name(user_name, _query_user_id)
-
-
-def get_media_genre(media_name: str) -> str | None:
-    """
-    Redis cached lookup for media genre by name.
-    Falls back to database query on cache miss.
-    """
-    return redis_service.get_media_genre(media_name, _query_media_genre)
-
-
-def clear_lookup_cache():
-    """Clear Redis cached lookups when data changes."""
-    redis_service.clear_lookup_cache()
+# Import helper functions from utils and re-export for backward compatibility
+from utils.database_helpers import get_connection, get_user_id_by_name, get_media_genre
 
 
 def init_db():
@@ -149,7 +92,7 @@ def init_db():
         )
     """)
 
-    # Create view
+    # Create regular view (fallback)
     cur.execute("""
         CREATE OR REPLACE VIEW media_all AS
             SELECT id, name, genre, 'movie'::TEXT AS media_type, creator, studio, release_year, seasons
@@ -162,12 +105,36 @@ def init_db():
             FROM webshows
     """)
 
-    # Create indexes for performance
+    # Create materialized view (cached, for fast recommendations)
+    cur.execute("""
+        CREATE MATERIALIZED VIEW IF NOT EXISTS media_all_cached AS
+            SELECT id, name, genre, 'movie'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM movies
+            UNION ALL
+            SELECT id, name, genre, 'song'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM songs
+            UNION ALL
+            SELECT id, name, genre, 'webshow'::TEXT AS media_type, creator, studio, release_year, seasons
+            FROM webshows
+    """)
+
+    # Create indexes for performance - Reviews
     cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_media_name ON reviews(media_name)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_user_name ON reviews(user_name)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_reviews_rating ON reviews(rating)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read)")
+    
+    # Genre indexes on individual media tables (for fallback queries)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_movies_genre ON movies(genre)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_songs_genre ON songs(genre)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_webshows_genre ON webshows(genre)")
+    
+    # Indexes on materialized view (for fast recommendation queries)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_media_cached_genre ON media_all_cached(genre)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_media_cached_name ON media_all_cached(name)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_media_cached_type ON media_all_cached(media_type)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_media_cached_genre_name ON media_all_cached(genre, name)")
     
     # Full-text search indexes for fast LIKE-style queries
     cur.execute("CREATE INDEX IF NOT EXISTS idx_movies_name_fts ON movies USING gin(to_tsvector('english', name))")
@@ -176,6 +143,29 @@ def init_db():
 
     conn.commit()
     conn.close()
+
+
+def refresh_media_cache():
+    """
+    Refresh the materialized view after bulk media operations.
+    Call this after:
+    - Bulk media imports
+    - Bulk review imports (if recommendations need immediate update)
+    - Periodically via cron/scheduler
+    """
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY media_all_cached")
+        conn.commit()
+        print("✔ Materialized view refreshed")
+    except Exception as e:
+        # Fallback to non-concurrent refresh if concurrent not supported
+        cur.execute("REFRESH MATERIALIZED VIEW media_all_cached")
+        conn.commit()
+        print("✔ Materialized view refreshed (non-concurrent)")
+    finally:
+        conn.close()
 
 
 # Auto-initialise the schema on first import.

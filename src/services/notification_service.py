@@ -6,7 +6,7 @@ the media's genre.
 """
 
 from typing import Optional
-from services.database import get_connection, get_user_id_by_name, get_media_genre, clear_lookup_cache
+from services.database import get_connection, get_user_id_by_name, get_media_genre
 
 
 class NotificationService:
@@ -27,7 +27,7 @@ class NotificationService:
         Returns:
             Number of notifications created
         """
-        # Use cached lookup for media genre (optimization)
+        # Use indexed query for media genre (fast with B-tree index)
         genre = get_media_genre(media_name)
         
         if not genre:
@@ -71,7 +71,7 @@ class NotificationService:
         Returns:
             List of notification dicts with id, message, media_name, is_read, created_at
         """
-        # Use cached lookup for user_id (optimization)
+        # Use indexed query for user_id (fast with B-tree index)
         user_id = get_user_id_by_name(user_name)
         
         if not user_id:
@@ -107,7 +107,7 @@ class NotificationService:
         Returns:
             Number of notifications marked as read
         """
-        # Use cached lookup for user_id (optimization)
+        # Use indexed query for user_id (fast with B-tree index)
         user_id = get_user_id_by_name(user_name)
         
         if not user_id:
