@@ -168,5 +168,7 @@ def refresh_media_cache():
         conn.close()
 
 
-# Auto-initialise the schema on first import.
-init_db()
+# Note: init_db() should be called explicitly when needed (e.g., in main.py or setup scripts)
+# Do not call at module level to avoid connection issues during imports/testing
+if __name__ == "__main__":
+    init_db()

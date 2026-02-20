@@ -21,8 +21,8 @@ def get_redis() -> redis.Redis | None:
         try:
             _redis_client = redis.from_url(REDIS_URL, decode_responses=True)
             _redis_client.ping()  # Test connection
-        except (redis.ConnectionError, redis.TimeoutError):
-            print("⚠️  Redis unavailable, rating calculations will be slower")
+        except Exception as e:
+            print(f"⚠️  Redis unavailable: {e}, rating calculations will be slower")
             _redis_client = None  # Fallback gracefully
     return _redis_client
 
