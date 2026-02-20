@@ -100,6 +100,36 @@ class TestMedia:
         assert "Warner Bros" in detail
         assert "2010" in str(detail)
     
+    def test_song_detail_str(self):
+        """Test song detail string formatting."""
+        song = Song(
+            name="Bohemian Rhapsody",
+            genre="rock",
+            creator="Queen",
+            studio="A Night at the Opera",
+            release_year=1975
+        )
+        detail = song.detail_str()
+        assert "Queen" in detail
+        assert "A Night at the Opera" in detail
+        assert "1975" in str(detail)
+    
+    def test_webshow_detail_str(self):
+        """Test webshow detail string formatting."""
+        show = WebShow(
+            name="Breaking Bad",
+            genre="drama",
+            creator="Vince Gilligan",
+            studio="AMC",
+            release_year=2008,
+            seasons=5
+        )
+        detail = show.detail_str()
+        assert "Vince Gilligan" in detail
+        assert "AMC" in detail
+        assert "2008" in str(detail)
+        assert "5" in str(detail)
+    
     def test_media_repr(self):
         """Test media string representation."""
         movie = Movie(

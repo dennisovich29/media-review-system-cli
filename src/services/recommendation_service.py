@@ -2,6 +2,7 @@ import json
 from services.database import get_connection
 from services.user_service import UserService
 from utils.redis_helpers import get_redis
+from utils.cache_config import CACHE_TTL_SECONDS, CACHE_PREFIX_RECOMMENDATIONS
 
 
 class RecommendationService:
