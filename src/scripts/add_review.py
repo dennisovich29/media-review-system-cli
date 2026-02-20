@@ -4,16 +4,13 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.review_service import ReviewService
-from services.media_service import MediaService
-from services.notification_service import NotificationService
+from factory.service_factory import ServiceFactory
 from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
-    notification_service = NotificationService()
-    review_service = ReviewService(notification_service=notification_service)
-    media_service = MediaService()
+    review_service = ServiceFactory.get_review_service()
+    media_service = ServiceFactory.get_media_service()
 
     # Ask who is reviewing
     user = prompt_and_validate_user("Who is reviewing? Enter username: ")
@@ -30,10 +27,60 @@ def main():
     # Verify media exists
     media = media_service.get_media_by_name(media_name)
     if not media:
-        print(f"✘ Media '{media_name}' not found.")
-        return
-
-    print(f"✔ Found: {media}")
+        print(f"Media '{media_name}' not found.")
+        create = input("Would you like to create it? (y/n): ").strip().lower()
+        
+        if create != 'y':
+            print("✘ Review cancelled.")
+            return
+        
+        # Prompt for media type
+        print("\nAvailable media types: movie, song, webshow")
+        media_type = input("Enter media type: ").strip().lower()
+        
+        if media_type not in ['movie', 'song', 'webshow']:
+            print(f"✘ Invalid media type. Must be: movie, song, or webshow.")
+            return
+        
+        # Prompt for genre
+        genre = input("Enter genre: ").strip()
+        if not genre:
+            print("✘ Genre cannot be empty.")
+            return
+        
+        # Prompt for media-specific details
+        kwargs = {}
+        if media_type == 'movie':
+            director = input("Enter director (optional): ").strip()
+            studio = input("Enter studio (optional): ").strip()
+            if director:
+                kwargs['creator'] = director
+            if studio:
+                kwargs['studio'] = studio
+        elif media_type == 'song':
+            artist = input("Enter artist (optional): ").strip()
+            label = input("Enter label (optional): ").strip()
+            if artist:
+                kwargs['creator'] = artist
+            if label:
+                kwargs['studio'] = label
+        elif media_type == 'webshow':
+            creator = input("Enter creator (optional): ").strip()
+            platform = input("Enter platform (optional): ").strip()
+            if creator:
+                kwargs['creator'] = creator
+            if platform:
+                kwargs['studio'] = platform
+        
+        # Create the media
+        try:
+            media = media_service.add_media(media_type, media_name, genre, **kwargs)
+            print(f"✔ Media created: {media}")
+        except Exception as e:
+            print(f"✘ Failed to create media: {e}")
+            return
+    else:
+        print(f"✔ Found: {media}")
 
     # Ask for rating
     while True:
@@ -53,7 +100,7 @@ def main():
         return
 
     try:
-        review = review_service.add_review(media_name, user.user_name, rating, comment)
+        review = review_service.add_review(media_name, user.name, rating, comment)
         print(f"✔ Review added: {review}")
     except ValueError as e:
         print(f"✘ {e}")

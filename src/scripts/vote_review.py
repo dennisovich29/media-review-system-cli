@@ -4,28 +4,15 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.review_service import ReviewService
-from services.vote_service import VoteService
-from services.user_service import UserService
+from factory.service_factory import ServiceFactory
 from utils.input_helpers import prompt_and_validate_user
-
-
-def display_review(review):
-    """Display a single review with vote counts."""
-    print(f"\n{'='*60}")
-    print(f"Review ID: {review.id}")
-    print(f"Media: {review.media_name}")
-    print(f"User: {review.user_name}")
-    print(f"Rating: {'⭐' * int(review.rating)} ({review.rating}/5)")
-    print(f"Comment: {review.comment}")
-    print(f"Votes: ↑ {review.upvotes}  ↓ {review.downvotes}  (Net: {review.net_score:+d})")
-    print(f"{'='*60}")
+from utils.display_helpers import display_review
 
 
 def main():
-    review_service = ReviewService()
-    vote_service = VoteService()
-    user_service = UserService()
+    review_service = ServiceFactory.get_review_service()
+    vote_service = ServiceFactory.get_vote_service()
+    user_service = ServiceFactory.get_user_service()
 
     # Get voter
     user = prompt_and_validate_user("Enter your username: ")

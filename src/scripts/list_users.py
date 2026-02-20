@@ -4,11 +4,11 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.user_service import UserService
+from factory.service_factory import ServiceFactory
 
 
 def main():
-    user_service = UserService()
+    user_service = ServiceFactory.get_user_service()
     users = user_service.list_users()
 
     if not users:

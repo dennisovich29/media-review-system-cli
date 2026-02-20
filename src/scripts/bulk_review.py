@@ -4,12 +4,12 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.review_service import ReviewService
+from factory.service_factory import ServiceFactory
 from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
-    review_service = ReviewService()
+    review_service = ServiceFactory.get_review_service()
 
     # Ask who is reviewing
     user = prompt_and_validate_user("Who is reviewing multiple items? Enter username: ")
@@ -40,12 +40,12 @@ def main():
 
     try:
         print(f"\n{'='*60}")
-        print(f"Processing mode: {'Multithreaded (' + str(max_workers) + ' workers)' if use_threading else 'Sequential'}")
+        print(f"Processing mode: {'Multithreaded (' + str(max_workers) + ' workers)' if use_threading else 'Asyncio'}")
         print(f"{'='*60}\n")
 
         reviews = review_service.bulk_review_from_file(
             file_name,
-            user.user_name,
+            user.name,
             use_threading=use_threading,
             max_workers=max_workers,
         )

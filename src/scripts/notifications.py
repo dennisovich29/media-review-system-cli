@@ -4,12 +4,12 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.notification_service import NotificationService
+from factory.service_factory import ServiceFactory
 from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
-    notification_service = NotificationService()
+    notification_service = ServiceFactory.get_notification_service()
 
     # Ask for username
     user = prompt_and_validate_user("Enter username to get notifications: ")
@@ -27,11 +27,11 @@ def main():
 
         if not notifications:
             status = "unread" if unread_only else ""
-            print(f"No {status} notifications for {user.user_name}".strip())
+            print(f"No {status} notifications for {user.name}".strip())
             return
 
         print(f"\n{'='*80}")
-        print(f"Notifications for {user.user_name} {'(unread only)' if unread_only else ''}")
+        print(f"Notifications for {user.name} {'(unread only)' if unread_only else ''}")
         print(f"{'='*80}")
 
         for notif in notifications:
@@ -46,7 +46,7 @@ def main():
         # Ask to mark as read
         mark_read_input = input("\nMark all as read? (y/n, default=n): ").strip().lower()
         if mark_read_input == "y":
-            count = notification_service.mark_as_read(user.user_name)
+            count = notification_service.mark_as_read(user.name)
             print(f"✔ Marked {count} notification(s) as read")
 
     except ValueError as e:

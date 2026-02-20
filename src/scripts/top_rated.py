@@ -4,11 +4,11 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.review_service import ReviewService
+from factory.service_factory import ServiceFactory
 
 
 def main():
-    review_service = ReviewService()
+    review_service = ServiceFactory.get_review_service()
     
     print("\nSelect media type:")
     print("  1) Movies")

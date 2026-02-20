@@ -4,36 +4,13 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.review_service import ReviewService
-from services.media_service import MediaService
-
-
-def display_reviews(reviews):
-    """Display reviews with vote information."""
-    if not reviews:
-        print("No reviews found.")
-        return
-
-    print(f"\n{'='*80}")
-    for i, review in enumerate(reviews, 1):
-        stars = '⭐' * int(review.rating)
-        net_score_display = f"{review.net_score:+d}" if review.net_score != 0 else "0"
-        
-        print(f"\n[Review #{review.id}] by {review.user_name}")
-        print(f"Rating: {stars} ({review.rating}/5)")
-        print(f"Comment: {review.comment}")
-        print(f"Votes: ↑ {review.upvotes}  ↓ {review.downvotes}  │  Net Score: {net_score_display}")
-        print(f"Posted: {review.created_at.strftime('%Y-%m-%d %H:%M')}")
-        
-        if i < len(reviews):
-            print(f"{'-'*80}")
-    
-    print(f"{'='*80}\n")
+from factory.service_factory import ServiceFactory
+from utils.display_helpers import display_reviews
 
 
 def main():
-    review_service = ReviewService()
-    media_service = MediaService()
+    review_service = ServiceFactory.get_review_service()
+    media_service = ServiceFactory.get_media_service()
 
     # Ask for media name
     media_name = input("Enter media name to view reviews: ").strip()
