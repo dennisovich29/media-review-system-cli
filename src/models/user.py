@@ -14,11 +14,6 @@ class User:
         if genre not in self.subscriptions:
             self.subscriptions.append(genre)
 
-    def unsubscribe(self, genre: str):
-        genre = genre.strip().lower()
-        if genre in self.subscriptions:
-            self.subscriptions.remove(genre)
-
     def __repr__(self):
         return (
             f"User(id={self.id}, name='{self.name}', "
