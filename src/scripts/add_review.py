@@ -48,6 +48,16 @@ def main():
             print("✘ Genre cannot be empty.")
             return
         
+        year = input ("Enter release year (optional): ").strip()
+        if year:
+            try:
+                year = int(year)
+            except ValueError:
+                print("✘ Invalid year. Must be a number.")
+                return
+        else:
+            year = None
+
         # Prompt for media-specific details
         kwargs = {}
         if media_type == 'movie':
@@ -59,11 +69,11 @@ def main():
                 kwargs['studio'] = studio
         elif media_type == 'song':
             artist = input("Enter artist (optional): ").strip()
-            label = input("Enter label (optional): ").strip()
+            album = input("Enter album (optional): ").strip()
             if artist:
                 kwargs['creator'] = artist
-            if label:
-                kwargs['studio'] = label
+            if album:
+                kwargs['album'] = album
         elif media_type == 'webshow':
             creator = input("Enter creator (optional): ").strip()
             platform = input("Enter platform (optional): ").strip()
@@ -74,7 +84,7 @@ def main():
         
         # Create the media
         try:
-            media = media_service.add_media(media_type, media_name, genre, **kwargs)
+            media = media_service.add_media(media_type, media_name, genre, year, **kwargs)
             print(f"✔ Media created: {media}")
         except Exception as e:
             print(f"✘ Failed to create media: {e}")

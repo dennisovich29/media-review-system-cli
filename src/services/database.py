@@ -76,7 +76,10 @@ def init_db():
             user_name  CITEXT NOT NULL,
             rating     NUMERIC(3,1) NOT NULL CHECK (rating >= 1 AND rating <= 5),
             comment    TEXT NOT NULL,
-            created_at TIMESTAMP NOT NULL DEFAULT NOW()
+            created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+            upvotes    INTEGER NOT NULL DEFAULT 0,
+            downvotes  INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (media_name, user_name)
         )
     """)
 
@@ -91,6 +94,77 @@ def init_db():
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )
     """)
+
+    # review_votes table for up/down votes on reviews
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS review_votes (
+            id         SERIAL PRIMARY KEY,
+            review_id  INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+            user_name  CITEXT NOT NULL,
+            vote_type  TEXT NOT NULL CHECK (vote_type IN ('upvote', 'downvote')),
+            voted_at   TIMESTAMP NOT NULL DEFAULT NOW(),
+            UNIQUE (review_id, user_name)
+        )
+    """)
+    
+    # Trigger functions to keep reviews.upvotes/downvotes counters in sync
+    cur.execute("""
+        CREATE OR REPLACE FUNCTION review_votes_after_insert() RETURNS trigger AS $$
+        BEGIN
+            IF NEW.vote_type = 'upvote' THEN
+                UPDATE reviews SET upvotes = upvotes + 1 WHERE id = NEW.review_id;
+            ELSIF NEW.vote_type = 'downvote' THEN
+                UPDATE reviews SET downvotes = downvotes + 1 WHERE id = NEW.review_id;
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+
+    cur.execute("""
+        CREATE OR REPLACE FUNCTION review_votes_after_delete() RETURNS trigger AS $$
+        BEGIN
+            IF OLD.vote_type = 'upvote' THEN
+                UPDATE reviews SET upvotes = GREATEST(upvotes - 1, 0) WHERE id = OLD.review_id;
+            ELSIF OLD.vote_type = 'downvote' THEN
+                UPDATE reviews SET downvotes = GREATEST(downvotes - 1, 0) WHERE id = OLD.review_id;
+            END IF;
+            RETURN OLD;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+
+    cur.execute("""
+        CREATE OR REPLACE FUNCTION review_votes_after_update() RETURNS trigger AS $$
+        BEGIN
+            IF OLD.vote_type = NEW.vote_type THEN
+                RETURN NEW;
+            END IF;
+            -- decrement old
+            IF OLD.vote_type = 'upvote' THEN
+                UPDATE reviews SET upvotes = GREATEST(upvotes - 1, 0) WHERE id = OLD.review_id;
+            ELSIF OLD.vote_type = 'downvote' THEN
+                UPDATE reviews SET downvotes = GREATEST(downvotes - 1, 0) WHERE id = OLD.review_id;
+            END IF;
+            -- increment new
+            IF NEW.vote_type = 'upvote' THEN
+                UPDATE reviews SET upvotes = upvotes + 1 WHERE id = NEW.review_id;
+            ELSIF NEW.vote_type = 'downvote' THEN
+                UPDATE reviews SET downvotes = downvotes + 1 WHERE id = NEW.review_id;
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+
+    # Create triggers (drop if exist to allow re-run)
+    cur.execute("DROP TRIGGER IF EXISTS trg_review_vote_insert ON review_votes")
+    cur.execute("CREATE TRIGGER trg_review_vote_insert AFTER INSERT ON review_votes FOR EACH ROW EXECUTE FUNCTION review_votes_after_insert()")
+    cur.execute("DROP TRIGGER IF EXISTS trg_review_vote_delete ON review_votes")
+    cur.execute("CREATE TRIGGER trg_review_vote_delete AFTER DELETE ON review_votes FOR EACH ROW EXECUTE FUNCTION review_votes_after_delete()")
+    cur.execute("DROP TRIGGER IF EXISTS trg_review_vote_update ON review_votes")
+    cur.execute("CREATE TRIGGER trg_review_vote_update AFTER UPDATE ON review_votes FOR EACH ROW EXECUTE FUNCTION review_votes_after_update()")
+    
 
     # Create regular view (fallback)
     cur.execute("""
@@ -140,6 +214,9 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_movies_name_fts ON movies USING gin(to_tsvector('english', name))")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_songs_name_fts ON songs USING gin(to_tsvector('english', name))")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_webshows_name_fts ON webshows USING gin(to_tsvector('english', name))")
+
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_review_votes_review_id ON review_votes(review_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_review_votes_user_name ON review_votes(user_name)")
 
     conn.commit()
     conn.close()
