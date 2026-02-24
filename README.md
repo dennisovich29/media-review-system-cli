@@ -34,15 +34,6 @@ A PostgreSQL-backed, CLI-driven media review and recommendation platform built w
 1. **Concurrency:** PostgreSQL handles multiple write operations simultaneously (essential for multithreaded bulk reviews)
 2. **Aggregate Queries:** Faster performance for complex joins and groupings (recommendations, credibility scoring)
 3. **Advanced Features:** CITEXT extension for case-insensitive text, materialized views, full-text search
-4. **Scalability:** Production-ready for multi-user environments
-
-## Why Redis?
-
-1. **Distributed Caching:** Share cache across multiple instances
-2. **Session Management:** Store user sessions with automatic expiry
-3. **Performance:** Sub-millisecond read/write operations
-4. **Flexibility:** Supports multiple data structures (strings, hashes, sets, sorted sets)
-
 
 
 ## Architecture Overview
