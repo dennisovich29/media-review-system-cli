@@ -6,8 +6,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
 	"faker",
-	"psycopg[binary]>=3.0",  # PostgreSQL driver
-	"redis>=5.0",  # Redis for distributed caching
+	"redis>=5.0",  # Redis for distributed caching (optional)
 ]
 
 [project.optional-dependencies]

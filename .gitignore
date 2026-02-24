@@ -31,3 +31,12 @@ uv.lock
 # Private technical documentation (not for public repo)
 TECHNICAL_DEEP_DIVE.md
 MarkdownFiles/
+
+# Local SQLite database files (ignore local DBs and journals)
+review_system.db
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*-wal
+*-shm

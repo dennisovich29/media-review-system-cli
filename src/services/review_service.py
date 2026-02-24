@@ -1,4 +1,4 @@
-import csv
+﻿import csv
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from services.database import get_connection
@@ -6,7 +6,7 @@ from models.review import Review
 
 
 class ReviewService:
-    """Manages reviews via PostgreSQL with SQL-based analytics."""
+    """Manages reviews via SQLite with SQL-based analytics."""
 
     def __init__(self, notification_service=None, cache_service=None):
         """
@@ -19,7 +19,7 @@ class ReviewService:
         self._notification_service = notification_service
         self._cache_service = cache_service
 
-    # ── public API ───────────────────────────────────────────────
+    #  public API 
 
     def add_review(
         self, media_name: str, user_name: str, rating: float, comment: str, verify_user: bool = False
@@ -28,12 +28,12 @@ class ReviewService:
         conn = get_connection()
         cur = conn.cursor()
         cur.execute(
-            "INSERT INTO reviews (media_name, user_name, rating, comment) VALUES (%s, %s, %s, %s) RETURNING id",
+            "INSERT INTO reviews (media_name, user_name, rating, comment) VALUES (?, ?, ?, ?)",
             (media_name, user_name, rating, comment),
         )
-        review_id = cur.fetchone()["id"]
+        review_id = cur.lastrowid
         conn.commit()
-        row = cur.execute("SELECT * FROM reviews WHERE id = %s", (review_id,)).fetchone()
+        row = cur.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
         conn.close()
         
         review = self._row_to_review(row)
@@ -94,14 +94,14 @@ class ReviewService:
                     added.append(review)
                 except Exception as e:
                     row = future_to_row[future]
-                    print(f"  ✘ Error processing {row[0]}: {e}")
+                    print(f"   Error processing {row[0]}: {e}")
         
         return added
 
     def get_review_by_id(self, review_id: int) -> Review | None:
         conn = get_connection()
         cur = conn.cursor()
-        row = cur.execute("SELECT * FROM reviews WHERE id = %s", (review_id,)).fetchone()
+        row = cur.execute("SELECT * FROM reviews WHERE id = ?", (review_id,)).fetchone()
         conn.close()
         if not row:
             return None
@@ -111,7 +111,7 @@ class ReviewService:
         conn = get_connection()
         cur = conn.cursor()
         rows = cur.execute(
-            "SELECT * FROM reviews WHERE media_name = %s ORDER BY created_at DESC",
+            "SELECT * FROM reviews WHERE media_name = ? COLLATE NOCASE ORDER BY created_at DESC",
             (media_name,),
         ).fetchall()
         conn.close()
@@ -128,13 +128,19 @@ class ReviewService:
             rows = cur.execute(
                 """
                 SELECT r.media_name,
-                       ROUND(AVG(r.rating)::numeric, 2) AS avg_rating
+                       ROUND(AVG(r.rating), 2) AS avg_rating
                 FROM   reviews r
-                JOIN   media_all m ON r.media_name = m.name
-                WHERE  m.media_type = %s
+                JOIN   (
+                    SELECT name, 'movie' AS media_type FROM movies
+                    UNION ALL
+                    SELECT name, 'song' AS media_type FROM songs
+                    UNION ALL
+                    SELECT name, 'webshow' AS media_type FROM webshows
+                ) m ON r.media_name = m.name COLLATE NOCASE
+                WHERE  m.media_type = ?
                 GROUP  BY r.media_name
                 ORDER  BY avg_rating DESC
-                LIMIT  %s
+                LIMIT  ?
                 """,
                 (media_type, n),
             ).fetchall()
@@ -142,11 +148,11 @@ class ReviewService:
             rows = cur.execute(
                 """
                 SELECT media_name,
-                       ROUND(AVG(rating)::numeric, 2) AS avg_rating
+                       ROUND(AVG(rating), 2) AS avg_rating
                 FROM   reviews
                 GROUP  BY media_name
                 ORDER  BY avg_rating DESC
-                LIMIT  %s
+                LIMIT  ?
                 """,
                 (n,),
             ).fetchall()
@@ -167,7 +173,7 @@ class ReviewService:
         cur.execute("""
             SELECT 
                 COUNT(*) as total_reviews,
-                ROUND(AVG(rating)::numeric, 2) as simple_avg,
+                ROUND(AVG(rating), 2) as simple_avg,
                 SUM(upvotes) as total_upvotes,
                 SUM(downvotes) as total_downvotes,
                 SUM(CASE WHEN (upvotes - downvotes) > 0 THEN 1 ELSE 0 END) as positive_reviews,
@@ -176,7 +182,7 @@ class ReviewService:
                 SUM(rating * (1.0 + (upvotes - downvotes) * 0.1)) /
                     NULLIF(SUM(1.0 + (upvotes - downvotes) * 0.1), 0) as weighted_avg
             FROM reviews
-            WHERE LOWER(media_name) = LOWER(%s)
+            WHERE LOWER(media_name) = LOWER(?)
         """, (media_name,))
         
         row = cur.fetchone()
@@ -207,7 +213,7 @@ class ReviewService:
             "neutral_reviews": row['neutral_reviews'] or 0
         }
 
-    # ── helpers ──────────────────────────────────────────────────
+    #  helpers 
 
     @staticmethod
     def _row_to_review(row) -> Review:
@@ -215,8 +221,8 @@ class ReviewService:
             row["media_name"], row["user_name"], row["rating"], row["comment"]
         )
         review.id = row["id"]
-        review.upvotes = row.get("upvotes", 0)
-        review.downvotes = row.get("downvotes", 0)
+        review.upvotes = row["upvotes"]
+        review.downvotes = row["downvotes"]
         if row["created_at"]:
-            review.created_at = row["created_at"]  # psycopg3 always returns datetime
+            review.created_at = row["created_at"]  # SQLite returns TEXT timestamp
         return review

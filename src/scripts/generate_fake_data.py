@@ -108,12 +108,13 @@ COMMENTS = [
 
 
 def clear_all_data():
-    """Clear all tables respecting foreign key constraints."""
+    """Clear all tables, disabling FK checks temporarily for SQLite."""
     conn = get_connection()
     cur = conn.cursor()
 
-    # PostgreSQL doesn't need to disable foreign keys for DELETE CASCADE
-    # Clear all tables in order (PostgreSQL will handle FK constraints)
+    # Disable FK constraints temporarily so we can delete in any order
+    cur.execute("PRAGMA foreign_keys=OFF")
+    cur.execute("DELETE FROM review_votes")
     cur.execute("DELETE FROM notifications")
     cur.execute("DELETE FROM reviews")
     cur.execute("DELETE FROM user_subscriptions")
@@ -121,6 +122,7 @@ def clear_all_data():
     cur.execute("DELETE FROM movies")
     cur.execute("DELETE FROM songs")
     cur.execute("DELETE FROM webshows")
+    cur.execute("PRAGMA foreign_keys=ON")
 
     conn.commit()
     conn.close()
@@ -309,6 +311,10 @@ def main():
     print("🚀 Generating Fake Data Using Models and Services")
     print("="*80)
     print()
+
+    # Ensure all tables exist before clearing/inserting
+    from services.database import init_db
+    init_db()
 
     # Clear existing data
     clear_all_data()

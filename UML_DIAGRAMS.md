@@ -13,14 +13,14 @@ ReviewSystemCli/
 │   │   ├── media.py               # Media models + MediaFactory
 │   │   └── review.py              # Review model (with votes)
 │   ├── services/                   # Business Logic
-│   │   ├── database.py            # PostgreSQL schema init
+│   │   ├── database.py            # SQLite schema init
 │   │   ├── redis.py               # Redis cache service (re-exports redis_helpers)
 │   │   ├── user_service.py        # User CRUD operations
-│   │   ├── media_service.py       # Media operations + full-text search
+│   │   ├── media_service.py       # Media operations + LIKE-based title search
 │   │   ├── review_service.py      # Review operations (Observer)
-│   │   ├── vote_service.py        # Voting validation
+│   │   ├── vote_service.py        # Voting validation + counter updates
 │   │   ├── notification_service.py # Observer for reviews
-│   │   ├── recommendation_service.py # 3-tier caching recommendations
+│   │   ├── recommendation_service.py # Redis-cached recommendations
 │   │   └── report_service.py      # User activity reports
 │   ├── scripts/                    # CLI Scripts (one per command)
 │   │   ├── create_user.py         # Create new user
@@ -36,11 +36,11 @@ ReviewSystemCli/
 │   │   ├── media_rating.py        # Credibility-weighted ratings
 │   │   ├── list_media.py          # List all media with Redis cache
 │   │   ├── list_users.py          # List all registered users
-│   │   ├── cache_refresher.py     # Background daemon (10-min MV refresh)
+│   │   ├── cache_refresher.py     # Background daemon (Redis key eviction)
 │   │   └── generate_fake_data.py  # Seed database with fake data
 │   ├── utils/                      # Utilities
-│   │   ├── cache_config.py        # Centralized cache TTL (10 min) & key prefixes
-│   │   ├── database_helpers.py    # PostgreSQL connection + indexed helpers
+│       ├── cache_config.py        # Centralized cache TTL (2 min) & key prefixes
+│   │   ├── database_helpers.py    # SQLite connection (sqlite3) + indexed helpers
 │   │   ├── redis_helpers.py       # Redis client singleton
 │   │   ├── input_helpers.py       # CLI input validation
 │   │   └── display_helpers.py     # Formatted CLI output helpers
@@ -245,9 +245,8 @@ classDiagram
 
     class CacheConfig {
         <<config>>
-        +int CACHE_TTL_SECONDS$ = 600
-        +int CACHE_TTL_MINUTES$ = 10
-        +int MATERIALIZED_VIEW_REFRESH_MINUTES$ = 10
+        +int CACHE_TTL_SECONDS$ = 120
+        +int CACHE_TTL_MINUTES$ = 2
         +string CACHE_PREFIX_RECOMMENDATIONS$ = "rec"
         +string CACHE_PREFIX_RATING$ = "rating"
         +string CACHE_PREFIX_MEDIA_LIST$ = "media_list"
@@ -297,7 +296,7 @@ sequenceDiagram
     participant Script as add_review.py
     participant SF as ServiceFactory
     participant RS as ReviewService
-    participant DB as PostgreSQL
+    participant DB as SQLite
     participant NS as NotificationService
     participant Redis
 
@@ -320,7 +319,7 @@ sequenceDiagram
     
     activate RS
     RS->>DB: INSERT INTO reviews VALUES(...)
-    DB-->>RS: Review ID
+    DB-->>RS: New review ID (cursor.lastrowid)
     RS->>DB: SELECT review by ID
     DB-->>RS: Review row
     
@@ -359,7 +358,7 @@ sequenceDiagram
     participant T2 as Thread 2
     participant T3 as Thread 3
     participant T4 as Thread 4
-    participant DB as PostgreSQL
+    participant DB as SQLite
     participant NS as NotificationService
 
     User->>Script: Provide CSV file
@@ -395,7 +394,7 @@ sequenceDiagram
     Script-->>User: ✔ All reviews added
 ```
 
-## 5. Sequence Diagram - Recommendation Generation (3-Tier Cache Strategy)
+## 5. Sequence Diagram - Recommendation Generation (Redis Cache Strategy)
 
 ```mermaid
 sequenceDiagram
@@ -404,7 +403,7 @@ sequenceDiagram
     participant RecS as RecommendationService
     participant US as UserService
     participant Redis as Redis Cache
-    participant DB as PostgreSQL
+    participant DB as SQLite
 
     User->>Script: Enter username
     Script->>RecS: get_recommendations(user, n=10)
@@ -418,38 +417,33 @@ sequenceDiagram
     US-->>RecS: User object with subscriptions
     
     rect rgb(103, 102, 102)
-        Note over RecS,Redis: Tier 1: Redis Cache (TTL: 10 min - standardized)
+        Note over RecS,Redis: Redis Cache (TTL: 2 min)
         RecS->>Redis: GET rec:{user}:{n}:{type}
         
-        alt Cache Hit - Fresh Data
+        alt Cache Hit
             Redis-->>RecS: Cached recommendations (1-2ms)
             RecS-->>Script: Return cached results
         else Cache Miss or Expired
             Redis-->>RecS: None
             
-            rect rgb(124, 124, 125)
-                Note over RecS,DB: Tier 2: Materialized View (Pre-computed)
-                RecS->>DB: Query subscribed genres (70%)
-                Note over RecS,DB: SELECT AVG(rating), COUNT(*)<br/>FROM media_all_cached + reviews<br/>WHERE genre IN (subscriptions)<br/>Uses: idx_media_cached_genre
-                DB-->>RecS: Top rated (10-30ms)
-                
-                RecS->>DB: Query trending (30%)
-                Note over RecS,DB: SELECT AVG(rating), COUNT(*)<br/>FROM media_all_cached + reviews<br/>Uses: idx_reviews_media_name
-                DB-->>RecS: Global trending (10-30ms)
-            end
+            RecS->>DB: Query subscribed genres (70%)
+            Note over RecS,DB: SELECT ROUND(AVG(r.rating),2), COUNT(*)<br/>FROM (movies UNION ALL songs UNION ALL webshows) m<br/>JOIN reviews r WHERE LOWER(m.genre) IN (subscriptions)
+            DB-->>RecS: Top rated items
+            
+            RecS->>DB: Query trending (30%)
+            Note over RecS,DB: SELECT ROUND(AVG(r.rating),2), COUNT(*)<br/>FROM (movies UNION ALL songs UNION ALL webshows) m<br/>JOIN reviews r ORDER BY avg_rating DESC
+            DB-->>RecS: Global trending items
             
             RecS->>RecS: Combine & deduplicate
             
             RecS->>Redis: SETEX rec:{user}:{n}:{type} CACHE_TTL_SECONDS <results>
-            Note over RecS,Redis: Cache for 10 min (standardized TTL)
+            Note over RecS,Redis: Cache for 2 min
             
             RecS-->>Script: Return fresh results
         end
     end
     
     Script-->>User: Display recommendations
-    
-    Note over RecS,DB: Fallback: If materialized view stale,<br/>query real-time from media tables<br/>MV auto-refresh: 10 min (matches cache TTL)
 ```
 
 ## 6. Sequence Diagram - Credibility-Weighted Rating with Redis Cache
@@ -460,25 +454,25 @@ sequenceDiagram
     participant Script as media_rating.py
     participant RS as ReviewService
     participant Redis as Redis Cache
-    participant DB as PostgreSQL
+    participant DB as SQLite
 
     User->>Script: Request rating for media
     Script->>RS: get_credibility_adjusted_rating(media_name)
     
     RS->>Redis: GET rating:{media_name}
     
-    alt Cache Hit (within 10 min TTL)
+    alt Cache Hit (within 2 min TTL)
         Redis-->>RS: Cached rating data
         RS-->>Script: Return cached result (1ms)
     else Cache Miss or Expired
         Redis-->>RS: None
         
         RS->>DB: Complex Query with Credibility
-        Note over RS,DB: SELECT SUM(rating * credibility_weight)<br/>/ SUM(credibility_weight)<br/>WHERE credibility = 1.0 + (upvotes - downvotes) * 0.1<br/>GROUP BY media_name
+        Note over RS,DB: SELECT ROUND(SUM(rating * weight) / SUM(weight), 2)<br/>WHERE weight = 1.0 + (upvotes - downvotes) * 0.1<br/>GROUP BY media_name
         DB-->>RS: Aggregated rating data (50-100ms)
         
         RS->>Redis: SETEX rating:{media_name} CACHE_TTL_SECONDS <result>
-        Note over RS,Redis: Cache for 10 min (standardized TTL)
+        Note over RS,Redis: Cache for 2 min
         
         RS-->>Script: Return fresh result
     end
@@ -521,7 +515,7 @@ graph TB
         RS[ReviewService]
         VS[VoteService]
         NS[NotificationService<br/>Observer Pattern]
-        RCS[RecommendationService<br/>3-Tier Caching]
+        RCS[RecommendationService<br/>Redis Caching]
         RPS[ReportService]
     end
 
@@ -534,7 +528,7 @@ graph TB
 
     subgraph Utils["Utilities (utils/)"]
         direction TB
-        CC[cache_config.py<br/>Centralized TTL: 10 min]
+        CC[cache_config.py<br/>Centralized TTL: 2 min]
         DBH[database_helpers.py]
         RH[redis_helpers.py]
         IH[input_helpers.py]
@@ -543,7 +537,7 @@ graph TB
 
     subgraph Data["Data Layer"]
         direction LR
-        PG[(PostgreSQL<br/>Port 5433)]
+        PG[(SQLite<br/>review_system.db)]
         RD[(Redis Cache<br/>Port 6379)]
     end
 
@@ -617,72 +611,71 @@ erDiagram
     reviews ||--o{ review_votes : has
     
     users {
-        int id PK "AUTO_INCREMENT"
-        citext name UK "Case-insensitive unique"
+        int id PK "AUTOINCREMENT"
+        text name UK "COLLATE NOCASE unique"
     }
     
     user_subscriptions {
-        int id PK "AUTO_INCREMENT"
+        int id PK "AUTOINCREMENT"
         int user_id FK "References users(id)"
-        citext genre "Case-insensitive"
+        text genre "COLLATE NOCASE"
     }
     
     movies {
-        int id PK "AUTO_INCREMENT"
-        citext name UK "Case-insensitive unique"
-        citext genre "Case-insensitive"
-        citext creator "Director name"
-        citext studio "Production studio"
+        int id PK "AUTOINCREMENT"
+        text name UK "COLLATE NOCASE unique"
+        text genre "COLLATE NOCASE"
+        text creator "Director name"
+        text studio "Production studio"
         int release_year
         int seasons "Always 0 for movies"
     }
     
     songs {
-        int id PK "AUTO_INCREMENT"
-        citext name UK "Case-insensitive unique"
-        citext genre "Case-insensitive"
-        citext creator "Artist name"
-        citext studio "Album name"
+        int id PK "AUTOINCREMENT"
+        text name UK "COLLATE NOCASE unique"
+        text genre "COLLATE NOCASE"
+        text creator "Artist name"
+        text studio "Album name"
         int release_year
         int seasons "Always 0 for songs"
     }
     
     webshows {
-        int id PK "AUTO_INCREMENT"
-        citext name UK "Case-insensitive unique"
-        citext genre "Case-insensitive"
-        citext creator "Showrunner/Creator"
-        citext studio "Platform/Network"
+        int id PK "AUTOINCREMENT"
+        text name UK "COLLATE NOCASE unique"
+        text genre "COLLATE NOCASE"
+        text creator "Showrunner/Creator"
+        text studio "Platform/Network"
         int release_year
         int seasons "Number of seasons"
     }
     
     reviews {
-        int id PK "AUTO_INCREMENT"
-        citext media_name "References media"
-        citext user_name "References users"
-        numeric rating "1.0 to 5.0"
+        int id PK "AUTOINCREMENT"
+        text media_name "COLLATE NOCASE"
+        text user_name "COLLATE NOCASE"
+        real rating "1.0 to 5.0"
         text comment
-        timestamp created_at "Default: NOW()"
+        text created_at "ISO datetime, default DATETIME('now')"
         int upvotes "Default: 0"
         int downvotes "Default: 0"
     }
     
     review_votes {
-        int id PK "AUTO_INCREMENT"
+        int id PK "AUTOINCREMENT"
         int review_id FK "References reviews(id)"
-        citext user_name "Voter username"
+        text user_name "Voter username COLLATE NOCASE"
         text vote_type "upvote or downvote"
-        timestamp voted_at "Default: NOW()"
     }
     
     notifications {
-        int id PK "AUTO_INCREMENT"
+        int id PK "AUTOINCREMENT"
         int user_id FK "References users(id)"
         text message "Notification text"
-        citext media_name "Related media"
-        boolean is_read "Default: FALSE"
-        timestamp created_at "Default: NOW()"
+        text media_name "COLLATE NOCASE"
+        int is_read "0=unread, 1=read, default 0"
+        text created_at "ISO datetime, default DATETIME('now')"
     }
 ```
 
@@ -738,7 +731,7 @@ flowchart TD
     CheckCache -->|Cache Hit| ReturnCached[Return cached results<br/>⚡ FAST: 1-2ms]
     CheckCache -->|Cache Miss| CheckSubs{User has<br/>subscriptions?}
     
-    CheckSubs -->|Yes| QueryGenre["Query subscribed genres<br/>Tier 2: Materialized View<br/>Limit: 70% of results"]
+    CheckSubs -->|Yes| QueryGenre["Query subscribed genres<br/>Direct SQLite query<br/>Limit: 70% of results"]
     CheckSubs -->|No| SkipGenre[Skip to trending]
     
     QueryGenre --> LimitGenre[Limit 5 per genre<br/>Order by rating DESC]
@@ -752,7 +745,7 @@ flowchart TD
     
     QueryTrending --> Deduplicate[Exclude already seen media<br/>Avoid duplicates]
     Deduplicate --> FillSlots[Fill remaining slots<br/>up to n=10]
-    FillSlots --> CacheResults[Cache in Redis<br/>TTL: 10 min - standardized]
+    FillSlots --> CacheResults[Cache in Redis<br/>TTL: 2 min]
     
     CacheResults --> Return[Return combined recommendations]
     ReturnCached --> DisplayResults
@@ -767,7 +760,6 @@ graph TB
     subgraph "User Machine (Windows)"
         subgraph "Rancher Desktop / Docker"
             Redis[Redis Container<br/>Port: 6379]
-            Postgres[PostgreSQL Container<br/>Port: 5433]
         end
         
         subgraph "Python Virtual Environment (uv)"
@@ -775,10 +767,12 @@ graph TB
             Services[Service Layer<br/>src/services/*.py]
             Models[Domain Models<br/>src/models/*.py]
         end
+        
+        SQLiteFile[(SQLite Database<br/>review_system.db)]
     end
     
     Scripts --> Services
     Services --> Models
     Services --> Redis
-    Services --> Postgres
+    Services --> SQLiteFile
 ```
