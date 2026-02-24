@@ -40,3 +40,6 @@ review_system.db
 *.db-journal
 *-wal
 *-shm
+
+#ruff
+.ruff_cache/
