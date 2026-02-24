@@ -144,7 +144,7 @@ class MediaFactory:
         return list(cls._registry.keys())
 
     @classmethod
-    def create(cls, media_type: str, name: str, genre: str, **kwargs) -> Media:
+    def create(cls, media_type: str, name: str, genre: str, release_year: int | None = None, **kwargs) -> Media:
         media_type = media_type.strip().lower()
         klass = cls._registry.get(media_type)
         if klass is None:
@@ -152,4 +152,4 @@ class MediaFactory:
             raise ValueError(
                 f"Unknown media type '{media_type}'. Supported: {supported}"
             )
-        return klass(name, genre, **kwargs)
+        return klass(name, genre, release_year=release_year, **kwargs)

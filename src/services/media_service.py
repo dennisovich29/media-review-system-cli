@@ -26,7 +26,7 @@ class MediaService:
         Atomic kwargs: creator, studio, release_year, seasons.
         """
         # Validate through factory first (raises on bad type)
-        media = MediaFactory.create(media_type, name, genre, release_year **kwargs)
+        media = MediaFactory.create(media_type, name, genre, release_year, **kwargs)
 
         table = self._TABLE_BY_TYPE.get(media.media_type.lower())
         if not table:

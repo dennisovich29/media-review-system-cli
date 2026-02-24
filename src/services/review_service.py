@@ -45,7 +45,7 @@ class ReviewService:
         
         return review
 
-    def bulk_review_from_file(self, file_path: str, user_name: str, use_threading: bool = True, max_workers: int = 4) -> list[Review]:
+    def bulk_review_from_file(self, file_path: str, user_name: str, max_workers: int = 4) -> list[Review]:
         """Load reviews from a CSV file.  Format: media_name, rating, comment
         
         Args:
@@ -75,12 +75,7 @@ class ReviewService:
         if not rows_to_process:
             return []
         
-        # Choose processing method
-        if use_threading:
-            return self._bulk_review_threaded(user_name, rows_to_process, max_workers)
-        else:
-            return self._bulk_review_sequential(user_name, rows_to_process)
-    
+        return self._bulk_review_threaded(user_name, rows_to_process, max_workers)
     
     def _bulk_review_threaded(self, user_name: str, rows: list, max_workers: int = 4) -> list[Review]:
         """Process reviews concurrently using ThreadPoolExecutor."""
@@ -104,6 +99,15 @@ class ReviewService:
         
         return added
 
+    def get_review_by_id(self, review_id: int) -> Review | None:
+        conn = get_connection()
+        cur = conn.cursor()
+        row = cur.execute("SELECT * FROM reviews WHERE id = %s", (review_id,)).fetchone()
+        conn.close()
+        if not row:
+            return None
+        return self._row_to_review(row)
+    
     def get_reviews_for_media(self, media_name: str) -> list[Review]:
         conn = get_connection()
         cur = conn.cursor()

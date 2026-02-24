@@ -93,7 +93,8 @@ class ReportService:
                 rv.vote_type,
                 rv.voted_at,
                 r.media_name,
-                r.user_name as review_author
+                r.user_name as review_author,
+                r.rating AS review_rating
             FROM review_votes rv
             JOIN reviews r ON rv.review_id = r.id
             WHERE LOWER(rv.user_name) = LOWER(%s)
@@ -164,7 +165,8 @@ class ReportService:
                     'vote_type': row['vote_type'],
                     'voted_at': row['voted_at'],
                     'media_name': row['media_name'],
-                    'review_author': row['review_author']
+                    'review_author': row['review_author'],
+                    'review_rating': row.get('review_rating')
                 }
                 for row in votes_cast
             ]

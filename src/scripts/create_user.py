@@ -18,7 +18,7 @@ def main():
         return
 
     # Get subscriptions
-    subscriptions_input = input("Enter subscriptions (comma-separated, or press Enter for none): ").strip()
+    subscriptions_input = input("Enter the genre you like to subscribe to (comma-separated, or press Enter for none): ").strip()
     subscriptions = [s.strip().lower() for s in subscriptions_input.split(",")] if subscriptions_input else []
 
     try:

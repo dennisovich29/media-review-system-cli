@@ -25,28 +25,21 @@ def main():
         print("✘ File name cannot be empty.")
         return
 
-    # Ask for processing method
-    method_input = input("Use multithreading? (y/n, default=y): ").strip().lower()
-    use_threading = method_input != "n"
-
-    # Ask for max workers if threading
     max_workers = 4
-    if use_threading:
-        workers_input = input("Max worker threads (default=4): ").strip()
-        try:
-            max_workers = int(workers_input) if workers_input else 4
-        except ValueError:
-            max_workers = 4
+    workers_input = input("Max worker threads (default=4): ").strip()
+    try:
+        max_workers = int(workers_input) if workers_input else 4
+    except ValueError:
+        max_workers = 4
 
     try:
         print(f"\n{'='*60}")
-        print(f"Processing mode: {'Multithreaded (' + str(max_workers) + ' workers)' if use_threading else 'Asyncio'}")
+        print(f"Processing mode: Multithreaded ({max_workers} workers)")
         print(f"{'='*60}\n")
 
         reviews = review_service.bulk_review_from_file(
             file_name,
             user.name,
-            use_threading=use_threading,
             max_workers=max_workers,
         )
 
