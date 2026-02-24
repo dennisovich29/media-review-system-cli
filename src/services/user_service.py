@@ -3,7 +3,7 @@ from models.user import User
 
 
 class UserService:
-    """Manages user creation, lookup via SQLite."""
+    """Manages user creation, lookup via PostgreSQL."""
 
     # ── public API ───────────────────────────────────────────────
 

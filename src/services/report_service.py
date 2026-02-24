@@ -204,9 +204,9 @@ class ReportService:
         """
         
         if limit:
-            query += f" LIMIT {limit}"
+            query += " LIMIT %s"
         
-        cur.execute(query, (user_name,))
+        cur.execute(query, (user_name, limit) if limit else (user_name,))
         reviews = cur.fetchall()
         
         cur.close()
@@ -255,7 +255,7 @@ class ReportService:
         """
         
         if limit:
-            query += " LIMIT %s"(limit,)
+            query += " LIMIT %s"
         
         cur.execute(query, (user_name, limit) if limit else (user_name,))
         votes = cur.fetchall()

@@ -1,13 +1,12 @@
 import csv
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 from services.database import get_connection
 from models.review import Review
 
 
 class ReviewService:
-    """Manages reviews via SQLite with SQL-based analytics."""
+    """Manages reviews via PostgreSQL with SQL-based analytics."""
 
     def __init__(self, notification_service=None, cache_service=None):
         """
@@ -174,8 +173,8 @@ class ReviewService:
                 SUM(CASE WHEN (upvotes - downvotes) > 0 THEN 1 ELSE 0 END) as positive_reviews,
                 SUM(CASE WHEN (upvotes - downvotes) < 0 THEN 1 ELSE 0 END) as negative_reviews,
                 SUM(CASE WHEN (upvotes - downvotes) = 0 THEN 1 ELSE 0 END) as neutral_reviews,
-                SUM(rating * GREATEST(1, 1 + (upvotes - downvotes))) / 
-                    NULLIF(SUM(GREATEST(1, 1 + (upvotes - downvotes))), 0) as weighted_avg
+                SUM(rating * (1.0 + (upvotes - downvotes) * 0.1)) /
+                    NULLIF(SUM(1.0 + (upvotes - downvotes) * 0.1), 0) as weighted_avg
             FROM reviews
             WHERE LOWER(media_name) = LOWER(%s)
         """, (media_name,))
@@ -219,9 +218,5 @@ class ReviewService:
         review.upvotes = row.get("upvotes", 0)
         review.downvotes = row.get("downvotes", 0)
         if row["created_at"]:
-            # PostgreSQL returns datetime objects, SQLite returns strings
-            if isinstance(row["created_at"], str):
-                review.created_at = datetime.fromisoformat(row["created_at"])
-            else:
-                review.created_at = row["created_at"]
+            review.created_at = row["created_at"]  # psycopg3 always returns datetime
         return review

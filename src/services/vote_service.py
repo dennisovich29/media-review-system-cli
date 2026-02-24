@@ -55,23 +55,12 @@ class VoteService:
                 conn.close()
                 return {"success": False, "message": f"You already {existing_vote['vote_type']}d this review"}
             
-            # Record the vote
+            # Record the vote — the DB trigger (trg_review_vote_insert) automatically
+            # increments reviews.upvotes / reviews.downvotes after this INSERT.
             cur.execute(
                 "INSERT INTO review_votes (review_id, user_name, vote_type) VALUES (%s, %s, %s)",
                 (review_id, user_name, vote_type)
             )
-            
-            # Update review vote counts
-            if vote_type == "upvote":
-                cur.execute(
-                    "UPDATE reviews SET upvotes = upvotes + 1 WHERE id = %s",
-                    (review_id,)
-                )
-            else:
-                cur.execute(
-                    "UPDATE reviews SET downvotes = downvotes + 1 WHERE id = %s",
-                    (review_id,)
-                )
             
             conn.commit()
             

@@ -33,7 +33,7 @@ def print_help():
     print("📝 Media Review System - CLI")
     print("="*70)
     print("\nUsage:")
-    print("  uv run python main.py [--flag]")
+    print("  uv run python src/main.py [--flag]")
     print("\nAvailable flags:")
     print("  --create-user       Create a new user")
     print("  --list              List all media (with Redis cache)")
@@ -51,9 +51,9 @@ def print_help():
     print("  --generate-data     Generate fake data (default on first run)")
     print("  --help, -h          Show this help message")
     print("\nExamples:")
-    print("  uv run python main.py --add-review")
-    print("  uv run python main.py --vote")
-    print("  uv run python main.py --recommend")
+    print("  uv run python src/main.py --add-review")
+    print("  uv run python src/main.py --vote")
+    print("  uv run python src/main.py --recommend")
     print("="*70 + "\n")
 
 

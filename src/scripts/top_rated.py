@@ -25,6 +25,8 @@ def main():
     }
     
     media_type = media_type_map.get(choice)
+    if media_type is None and choice not in media_type_map:
+        print("✘ Invalid choice, showing all media types.")
     
     # Get number of results
     try:

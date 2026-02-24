@@ -65,16 +65,14 @@ The system is organized as a classic layered architecture. Each layer has a sing
 PostgreSQL via psycopg  (services/database.py)
 ```
 
-The database layer uses PostgreSQL with psycopg3 for connection pooling and efficient query execution. Multithreaded workloads (bulk reviews) are handled via `ThreadPoolExecutor`, allowing users to choose between threaded and async processing.
+The database layer uses PostgreSQL with psycopg3 for connection pooling and efficient query execution. Multithreaded workloads (bulk reviews) are handled via `ThreadPoolExecutor` with configurable worker threads (default: 4).
 
 ## Project Structure
 
 ```
 ReviewSystemCli/
-├── main.py                  # CLI entry point — argument parsing and script delegation
-│
 ├── src/
-│   ├── main.py              # CLI entry point using argparse
+│   ├── main.py              # CLI entry point — argument parsing and script delegation
 │   │
 │   ├── factory/             # Factory pattern implementations
 │   │   ├── __init__.py
@@ -97,51 +95,62 @@ ReviewSystemCli/
 │   │   ├── notification_service.py    # Observer pattern for review notifications
 │   │   ├── recommendation_service.py  # 3-tier caching recommendation engine
 │   │   ├── report_service.py          # User activity and voting reports
-│   │   └── redis.py                   # Redis caching wrapper and helpers
+│   │   └── redis.py                   # Redis caching wrapper (re-exports redis_helpers)
 │   │
 │   ├── scripts/             # CLI command implementations
-│   │   ├── create_user.py
-│   │   ├── add_review.py
+│   │   ├── create_user.py        # Create a new user account
+│   │   ├── add_review.py         # Add a single review interactively
 │   │   ├── bulk_review.py        # ThreadPoolExecutor-based bulk review processing
-│   │   ├── view_reviews.py
-│   │   ├── vote_review.py
+│   │   ├── view_reviews.py       # View reviews for a media item
+│   │   ├── vote_review.py        # Upvote/downvote a review
 │   │   ├── media_rating.py       # Credibility-weighted rating display
 │   │   ├── search.py             # Full-text search across media
-│   │   ├── recommend.py          # Personalized recommendations
-│   │   ├── top_rated.py
-│   │   ├── notifications.py
-│   │   ├── user_activity.py      # User report generation
-│   │   ├── list_users.py
-│   │   └── generate_fake_data.py
+│   │   ├── recommend.py          # Personalized recommendations (3-tier cache)
+│   │   ├── top_rated.py          # View top-rated media globally
+│   │   ├── notifications.py      # View genre-based notifications
+│   │   ├── user_activity.py      # User report generation via ReportFactory
+│   │   ├── list_media.py         # List all media with Redis cache
+│   │   ├── list_users.py         # List all registered users
+│   │   ├── cache_refresher.py    # Background daemon — refreshes materialized views every 10 min
+│   │   └── generate_fake_data.py # Seed database with realistic fake data
 │   │
-│   ├── utils/
-│   │   ├── database_helpers.py   # Database connection and query helpers
-│   │   ├── redis_helpers.py      # Redis connection singleton
-│   │   ├── input_helpers.py      # CLI input validation
-│   │   └── display_helpers.py    # Formatted output helpers
-│   │
-│   └── MarkdownFiles/       # Documentation
-│       ├── COMMANDS.md
-│       ├── DOCUMENTATION_UPDATE_SUMMARY.md
-│       ├── FLOW.md
-│       ├── INTERACTIVE_GUIDE.md
-│       ├── POSTGRES_MIGRATION_NOTES.md
-│       ├── REDIS_SETUP.md
-│       ├── REPORT_FACTORY.md
-│       ├── SERVICE_FACTORY.md
-│       ├── THREADING.md
-│       ├── UML_DIAGRAMS.md
-│       ├── VOTING_SYSTEM.md
-│       └── WORKFLOW.md
+│   └── utils/
+│       ├── cache_config.py       # Centralized cache TTL (10 min) and key prefixes
+│       ├── database_helpers.py   # PostgreSQL connection and indexed query helpers
+│       ├── redis_helpers.py      # Redis client singleton
+│       ├── input_helpers.py      # CLI input validation helpers
+│       └── display_helpers.py    # Formatted output helpers (tables, stats)
 │
-├── UML_Diagram/             # UML diagram files (Mermaid .mmd format)
-├── sample_reviews.csv       # Example bulk review CSV file
-└── pyproject.toml           # Project dependencies
+├── MarkdownFiles/           # Extended project documentation
+│   ├── COMMANDS.md
+│   ├── FLOW.md
+│   ├── INTERACTIVE_GUIDE.md
+│   ├── POSTGRES_MIGRATION_NOTES.md
+│   ├── REDIS_SETUP.md
+│   ├── REPORT_FACTORY.md
+│   ├── SERVICE_FACTORY.md
+│   ├── THREADING.md
+│   ├── VOTING_SYSTEM.md
+│   └── WORKFLOW.md
+│
+├── tests/                   # Test suite
+│   ├── conftest.py           # Shared fixtures and test configuration
+│   ├── test_factory.py       # Factory pattern tests
+│   ├── test_models.py        # Domain model tests
+│   ├── test_report_service.py# Report service tests
+│   ├── test_services.py      # Service layer tests
+│   └── test_utils.py         # Utility function tests
+│
+├── UML_DIAGRAMS.md           # Full Mermaid UML diagram suite
+├── README.md
+├── sample_reviews.csv        # Example bulk review CSV file
+├── pyproject.toml            # Project dependencies (psycopg, redis, faker)
+└── pytest.ini                # Pytest configuration
 ```
 
 ## Layer Responsibilities
 
-### CLI Layer — `main.py` and `scripts/`
+### CLI Layer — `src/main.py` and `scripts/`
 The entry point. Parses arguments with `argparse` and delegates to the appropriate script function. Each script in `scripts/` handles a single command and contains no business logic.
 
 ### Factory Layer — `factory/`
@@ -452,14 +461,13 @@ Users can upvote or downvote reviews to signal quality. The system prevents:
 SELECT vote_type FROM review_votes
 WHERE review_id = ? AND user_name = ?
 
--- Record new vote
+-- Record new vote (DB trigger automatically increments upvotes/downvotes counters)
 INSERT INTO review_votes (review_id, user_name, vote_type)
 VALUES (?, ?, 'upvote')
-
--- Update review counters
-UPDATE reviews SET upvotes = upvotes + 1
-WHERE id = ?
+-- trg_review_vote_insert fires → UPDATE reviews SET upvotes = upvotes + 1
 ```
+
+> **Note:** Counter updates are handled exclusively by the PostgreSQL trigger `trg_review_vote_insert`. The application does not issue a separate `UPDATE` statement, ensuring counters stay in sync without double-counting.
 
 ### Credibility-Weighted Rating
 
@@ -531,16 +539,15 @@ Each worker thread:
 **Usage:**
 ```bash
 # Interactive mode with configurable workers
-uv run python main.py --bulk-review
+uv run python src/main.py --bulk-review
 # Enter CSV file path
-# Choose multithreading: y
-# Max workers: 8  (default: 4)
+# Max worker threads: 8  (default: 4)
 ```
 
 **Performance Comparison:**
 | Method          | 100 Reviews | 500 Reviews | Speedup |
 |-----------------|-------------|-------------|--------|
-| Sequential      | ~5 seconds  | ~25 seconds | 1x     |
+| 1 Worker        | ~5 seconds  | ~25 seconds | 1x     |
 | Multithreaded (4) | ~1.3 seconds | ~6.5 seconds  | ~3.8x  |
 | Multithreaded (8) | ~0.7 seconds | ~3.5 seconds  | ~7.1x  |
 
@@ -681,25 +688,25 @@ Redis is architected to support:
 
 ## CLI Reference
 
-All commands are executed via `main.py` with command-line flags.
+All commands are executed via `src/main.py` with command-line flags.
 
 | Command | Description | Example |
 |---------|-------------|---------|
-| `--create-user` | Create a new user account | `uv run python main.py --create-user` |
-| `--list` | List all media with Redis cache (10-min TTL) | `uv run python main.py --list` |
-| `--add-review` | Add a single review interactively | `uv run python main.py --add-review` |
-| `--bulk-review` | Bulk import reviews from CSV | `uv run python main.py --bulk-review` |
-| `--view-reviews` | View all reviews for a media item | `uv run python main.py --view-reviews` |
-| `--vote` | Upvote or downvote a review | `uv run python main.py --vote` |
-| `--media-rating` | View credibility-weighted rating for media | `uv run python main.py --media-rating` |
-| `--search` | Search media by title (partial match) | `uv run python main.py --search` |
-| `--recommend` | Get personalized recommendations | `uv run python main.py --recommend` |
-| `--top-rated` | View top-rated media globally | `uv run python main.py --top-rated` |
-| `--notifications` | View notifications for subscribed genres | `uv run python main.py --notifications` |
-| `--user-activity` | View comprehensive user activity report | `uv run python main.py --user-activity` |
-| `--list-users` | List all registered users | `uv run python main.py --list-users` |
-| `--generate-data` | Populate database with fake data | `uv run python main.py --generate-data` |
-| `--help`, `-h` | Show help message with all commands | `uv run python main.py --help` |
+| `--create-user` | Create a new user account | `uv run python src/main.py --create-user` |
+| `--list` | List all media with Redis cache (10-min TTL) | `uv run python src/main.py --list` |
+| `--add-review` | Add a single review interactively | `uv run python src/main.py --add-review` |
+| `--bulk-review` | Bulk import reviews from CSV | `uv run python src/main.py --bulk-review` |
+| `--view-reviews` | View all reviews for a media item | `uv run python src/main.py --view-reviews` |
+| `--vote` | Upvote or downvote a review | `uv run python src/main.py --vote` |
+| `--media-rating` | View credibility-weighted rating for media | `uv run python src/main.py --media-rating` |
+| `--search` | Search media by title (partial match) | `uv run python src/main.py --search` |
+| `--recommend` | Get personalized recommendations | `uv run python src/main.py --recommend` |
+| `--top-rated` | View top-rated media globally | `uv run python src/main.py --top-rated` |
+| `--notifications` | View notifications for subscribed genres | `uv run python src/main.py --notifications` |
+| `--user-activity` | View comprehensive user activity report | `uv run python src/main.py --user-activity` |
+| `--list-users` | List all registered users | `uv run python src/main.py --list-users` |
+| `--generate-data` | Populate database with fake data | `uv run python src/main.py --generate-data` |
+| `--help`, `-h` | Show help message with all commands | `uv run python src/main.py --help` |
 
 ### Background Services
 
@@ -725,8 +732,7 @@ Breaking Bad, 5, Best TV series ever made
 ```
 
 **Processing Options:**
-- **Multithreading:** Parallel processing with configurable workers (default: 4)
-- **Asyncio:** Sequential processing (choose 'n' when prompted)
+- **Multithreading:** Parallel processing with configurable workers (default: 4). Enter desired worker count when prompted.
 
 ## Setup and Running
 
@@ -755,14 +761,13 @@ This installs:
 
 3. **Configure PostgreSQL and Redis:**
 
-Create a PostgreSQL database and update connection settings:
-```python
-# In services/database.py or utils/database_helpers.py
-dbname="your_database"
-user="your_user"
-password="your_password"
-host="localhost"
-port=5432
+Create a PostgreSQL database and update the `DATABASE_URL` environment variable or edit `src/utils/database_helpers.py`:
+```bash
+# Set environment variable (recommended)
+export DATABASE_URL="postgresql://user:password@localhost:5433/reviewdb"
+
+# Or edit directly in src/utils/database_helpers.py
+DATABASE_URL = "postgresql://reviewuser:yourpassword@localhost:5433/reviewdb"
 ```
 
 **Optional - Cache Configuration:**
@@ -774,7 +779,7 @@ MATERIALIZED_VIEW_REFRESH_MINUTES = 10  # Should match cache TTL
 
 4. **Initialize the database:**
 ```bash
-uv run python main.py --generate-data
+uv run python src/main.py --generate-data
 ```
 
 This will:
@@ -786,31 +791,31 @@ This will:
 
 **Create a user:**
 ```bash
-uv run python main.py --create-user
+uv run python src/main.py --create-user
 # Enter username when prompted
 ```
 
 **Add a review:**
 ```bash
-uv run python main.py --add-review
+uv run python src/main.py --add-review
 # Follow interactive prompts
 ```
 
 **Get personalized recommendations:**
 ```bash
-uv run python main.py --recommend
+uv run python src/main.py --recommend
 # Enter your username
 ```
 
 **Bulk import reviews:**
 ```bash
-uv run python main.py --bulk-review
+uv run python src/main.py --bulk-review
 # Enter CSV file path and processing options
 ```
 
 **View user activity report:**
 ```bash
-uv run python main.py --user-activity
+uv run python src/main.py --user-activity
 # Enter username to see comprehensive stats
 ```
 

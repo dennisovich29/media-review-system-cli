@@ -6,45 +6,58 @@
 ReviewSystemCli/
 ├── src/
 │   ├── factory/                    # Factory Pattern
-│   │   ├── service_factory.py     # Singleton service factory
+│   │   ├── service_factory.py     # Singleton service factory with DI
 │   │   └── report_factory.py      # Report generation factory
-│   ├── models/                     # Domain Models
-│   │   ├── user.py                # User model
+│   ├── models/                     # Domain Models (plain Python, not ORM)
+│   │   ├── user.py                # User model with genre subscriptions
 │   │   ├── media.py               # Media models + MediaFactory
 │   │   └── review.py              # Review model (with votes)
 │   ├── services/                   # Business Logic
-│   │   ├── database.py            # PostgreSQL connection
-│   │   ├── redis.py               # Redis cache service
-│   │   ├── user_service.py        # User operations
-│   │   ├── media_service.py       # Media operations
+│   │   ├── database.py            # PostgreSQL schema init
+│   │   ├── redis.py               # Redis cache service (re-exports redis_helpers)
+│   │   ├── user_service.py        # User CRUD operations
+│   │   ├── media_service.py       # Media operations + full-text search
 │   │   ├── review_service.py      # Review operations (Observer)
-│   │   ├── vote_service.py        # Voting operations
+│   │   ├── vote_service.py        # Voting validation
 │   │   ├── notification_service.py # Observer for reviews
-│   │   ├── recommendation_service.py # Recommendations
+│   │   ├── recommendation_service.py # 3-tier caching recommendations
 │   │   └── report_service.py      # User activity reports
-│   ├── scripts/                    # CLI Scripts
-│   │   ├── create_user.py
-│   │   ├── add_review.py
-│   │   ├── bulk_review.py
-│   │   ├── view_reviews.py
-│   │   ├── vote_review.py
-│   │   ├── search.py
-│   │   ├── recommend.py
-│   │   ├── top_rated.py
-│   │   ├── notifications.py
-│   │   ├── user_activity.py       # Activity reports
+│   ├── scripts/                    # CLI Scripts (one per command)
+│   │   ├── create_user.py         # Create new user
+│   │   ├── add_review.py          # Add single review
+│   │   ├── bulk_review.py         # ThreadPoolExecutor bulk import
+│   │   ├── view_reviews.py        # View reviews for media
+│   │   ├── vote_review.py         # Upvote/downvote a review
+│   │   ├── search.py              # Full-text media search
+│   │   ├── recommend.py           # Personalized recommendations
+│   │   ├── top_rated.py           # Top-rated media
+│   │   ├── notifications.py       # View user notifications
+│   │   ├── user_activity.py       # Activity reports (via ReportFactory)
 │   │   ├── media_rating.py        # Credibility-weighted ratings
 │   │   ├── list_media.py          # List all media with Redis cache
-│   │   ├── cache_refresher.py     # Background daemon (10-min refresh)
-│   │   └── ...
+│   │   ├── list_users.py          # List all registered users
+│   │   ├── cache_refresher.py     # Background daemon (10-min MV refresh)
+│   │   └── generate_fake_data.py  # Seed database with fake data
 │   ├── utils/                      # Utilities
-│   │   ├── cache_config.py        # Centralized cache TTL & config
-│   │   ├── database_helpers.py    # PostgreSQL helpers
-│   │   ├── redis_helpers.py       # Redis connection singleton
-│   │   ├── input_helpers.py       # User input validation
-│   │   └── display_helpers.py     # Output formatting
-│   └── main.py                     # CLI entry point
-└── pyproject.toml
+│   │   ├── cache_config.py        # Centralized cache TTL (10 min) & key prefixes
+│   │   ├── database_helpers.py    # PostgreSQL connection + indexed helpers
+│   │   ├── redis_helpers.py       # Redis client singleton
+│   │   ├── input_helpers.py       # CLI input validation
+│   │   └── display_helpers.py     # Formatted CLI output helpers
+│   └── main.py                     # CLI entry point (argparse)
+├── tests/                          # Test suite
+│   ├── conftest.py                # Shared fixtures
+│   ├── test_factory.py            # Factory pattern tests
+│   ├── test_models.py             # Domain model tests
+│   ├── test_report_service.py     # Report service tests
+│   ├── test_services.py           # Service layer tests
+│   └── test_utils.py              # Utility tests
+├── MarkdownFiles/                  # Extended documentation
+├── UML_DIAGRAMS.md                 # Full Mermaid UML suite
+├── README.md
+├── sample_reviews.csv              # Example bulk review CSV
+├── pyproject.toml                  # Dependencies
+└── pytest.ini                      # Test configuration
 ```
 
 ## 1. Class Diagram - Core Domain Models
@@ -332,33 +345,6 @@ sequenceDiagram
     deactivate RS
     
     Script-->>User: ✅ Review added successfully
-    User->>Script: Enter rating & comment
-    Script->>RS: add_review(media, user, rating, comment)
-    
-    RS->>DB: INSERT INTO reviews
-    DB-->>RS: Review ID
-    
-    RS->>NS: notify_new_review(media, user, rating)
-    
-    NS->>Redis: GET media_genre:{media}
-    alt Cache Hit
-        Redis-->>NS: genre (cached)
-    else Cache Miss
-        NS->>DB: SELECT genre FROM media
-        DB-->>NS: genre
-        NS->>Redis: SETEX media_genre:{media}
-    end
-    
-    NS->>DB: SELECT subscribed users
-    DB-->>NS: List of user IDs
-    
-    loop For each subscribed user
-        NS->>DB: INSERT notification
-    end
-    
-    NS-->>RS: Notifications sent
-    RS-->>Script: Review object
-    Script-->>User: ✔ Review added
 ```
 
 ## 4. Sequence Diagram - Bulk Review with Threading
@@ -772,31 +758,6 @@ flowchart TD
     ReturnCached --> DisplayResults
     Return --> DisplayResults([Display to user])
 
-```
-
-## 10. Activity Diagram - Recommendation Algorithm
-
-```mermaid
-flowchart TD
-    Start([User requests recommendations]) --> GetUser[Get User object]
-    GetUser --> CheckSubs{User has<br/>subscriptions?}
-    
-    CheckSubs -->|Yes| QueryGenre[Query subscribed genres<br/>70% of results]
-    CheckSubs -->|No| Skip[Skip to trending]
-    
-    QueryGenre --> LimitGenre[Limit 5 per genre]
-    LimitGenre --> MergeGenre[Collect genre results]
-    Skip --> MergeGenre
-    
-    MergeGenre --> CheckRemaining{Remaining<br/>slots?}
-    
-    CheckRemaining -->|Yes| QueryTrending[Query global trending<br/>30% of results]
-    CheckRemaining -->|No| Return
-    
-    QueryTrending --> Deduplicate[Exclude already seen media]
-    Deduplicate --> FillSlots[Fill remaining slots]
-    FillSlots --> Return[Return combined recommendations]
-    Return --> End([Display to user])
 ```
 
 ## 11. Deployment Diagram

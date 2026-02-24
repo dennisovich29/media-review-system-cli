@@ -58,9 +58,9 @@ def main():
     
     print(f"{'='*60}\n")
     
-    print("ℹ️  Formula: weighted_avg = Σ(rating × weight) / Σ(weight)")
-    print("   where weight = max(1, 1 + net_score)")
-    print("   Reviews with higher net_score have more influence.\n")
+    print("ℹ️  Formula: weighted_avg = Σ(rating × credibility) / Σ(credibility)")
+    print("   where credibility = 1.0 + (net_score × 0.1)")
+    print("   Trusted reviews (+votes) carry more weight; downvoted reviews carry less.\n")
 
 
 if __name__ == "__main__":

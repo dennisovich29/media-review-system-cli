@@ -8,3 +8,26 @@ wheels/
 
 # Virtual environments
 .venv
+# Test & coverage artifacts
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Environment / secrets
+.env
+.env.*
+
+# Editor / OS files
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+
+# uv
+uv.lock
+.python-version
+
+# Private technical documentation (not for public repo)
+TECHNICAL_DEEP_DIVE.md
+MarkdownFiles/
