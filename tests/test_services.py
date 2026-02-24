@@ -310,20 +310,18 @@ class TestReviewService:
         from services.review_service import ReviewService
         
         mock_get_conn.return_value = mock_db_connection
-        # First call returns just the id, second call returns full row
-        mock_db_connection.cursor().execute.return_value.fetchone.side_effect = [
-            {"id": 1},  # RETURNING id
-            {  # SELECT * full row
-                "id": 1,
-                "media_name": "The Matrix",
-                "user_name": "testuser",
-                "rating": 4.5,
-                "comment": "Great!",
-                "upvotes": 0,
-                "downvotes": 0,
-                "created_at": None
-            }
-        ]
+        # Set lastrowid for INSERT (SQLite - replaces RETURNING id)
+        mock_db_connection.cursor().lastrowid = 1
+        mock_db_connection.cursor().execute.return_value.fetchone.return_value = {
+            "id": 1,
+            "media_name": "The Matrix",
+            "user_name": "testuser",
+            "rating": 4.5,
+            "comment": "Great!",
+            "upvotes": 0,
+            "downvotes": 0,
+            "created_at": None
+        }
         
         mock_notification_service = Mock()
         mock_notification_service.notify_new_review.return_value = 2
@@ -447,8 +445,8 @@ class TestReviewService:
         ]
         
         service = ReviewService(Mock(), None)
-        # Just verify it doesn't crash with threading=True
-        reviews = service.bulk_review_from_file(str(csv_file), "testuser", use_threading=True, max_workers=1)
+        # Just verify it doesn't crash with threading
+        reviews = service.bulk_review_from_file(str(csv_file), "testuser", max_workers=1)
         
         # Reviews might be added, verify the method completes without error
         assert isinstance(reviews, list)

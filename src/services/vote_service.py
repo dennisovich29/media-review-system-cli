@@ -1,4 +1,4 @@
-"""Vote service for managing review voting system."""
+﻿"""Vote service for managing review voting system."""
 from services.database import get_connection
 from utils.redis_helpers import get_redis
 
@@ -8,7 +8,8 @@ class VoteService:
 
     def upvote_review(self, review_id: int, user_name: str) -> dict:
         """
-        Upvote a review. Prevents admins from voting and users from voting twice.
+        Upvote a review. Prevents users from voting on their own reviews
+        or voting twice.
         
         Returns:
             dict with success status and message
@@ -17,7 +18,8 @@ class VoteService:
 
     def downvote_review(self, review_id: int, user_name: str) -> dict:
         """
-        Downvote a review. Prevents admins from voting and users from voting twice.
+        Downvote a review. Prevents users from voting on their own reviews
+        or voting twice.
         
         Returns:
             dict with success status and message
@@ -32,7 +34,7 @@ class VoteService:
         try:
             # Check if review exists
             review_row = cur.execute(
-                "SELECT id, user_name, media_name FROM reviews WHERE id = %s",
+                "SELECT id, user_name, media_name FROM reviews WHERE id = ?",
                 (review_id,)
             ).fetchone()
             
@@ -47,7 +49,7 @@ class VoteService:
             
             # Check if user already voted
             existing_vote = cur.execute(
-                "SELECT vote_type FROM review_votes WHERE review_id = %s AND user_name = %s",
+                "SELECT vote_type FROM review_votes WHERE review_id = ? AND LOWER(user_name) = LOWER(?)",
                 (review_id, user_name)
             ).fetchone()
             
@@ -55,18 +57,29 @@ class VoteService:
                 conn.close()
                 return {"success": False, "message": f"You already {existing_vote['vote_type']}d this review"}
             
-            # Record the vote — the DB trigger (trg_review_vote_insert) automatically
-            # increments reviews.upvotes / reviews.downvotes after this INSERT.
+            # Record the vote
             cur.execute(
-                "INSERT INTO review_votes (review_id, user_name, vote_type) VALUES (%s, %s, %s)",
+                "INSERT INTO review_votes (review_id, user_name, vote_type) VALUES (?, ?, ?)",
                 (review_id, user_name, vote_type)
             )
+            
+            # Update counter on the reviews table (no DB triggers in SQLite)
+            if vote_type == "upvote":
+                cur.execute(
+                    "UPDATE reviews SET upvotes = upvotes + 1 WHERE id = ?",
+                    (review_id,)
+                )
+            else:
+                cur.execute(
+                    "UPDATE reviews SET downvotes = downvotes + 1 WHERE id = ?",
+                    (review_id,)
+                )
             
             conn.commit()
             
             # Get updated counts
             updated = cur.execute(
-                "SELECT upvotes, downvotes FROM reviews WHERE id = %s",
+                "SELECT upvotes, downvotes FROM reviews WHERE id = ?",
                 (review_id,)
             ).fetchone()
             
@@ -97,7 +110,7 @@ class VoteService:
         cur = conn.cursor()
         
         row = cur.execute(
-            "SELECT upvotes, downvotes FROM reviews WHERE id = %s",
+            "SELECT upvotes, downvotes FROM reviews WHERE id = ?",
             (review_id,)
         ).fetchone()
         
@@ -126,7 +139,7 @@ class VoteService:
             """
             SELECT review_id, vote_type, voted_at
             FROM review_votes
-            WHERE user_name = %s
+            WHERE LOWER(user_name) = LOWER(?)
             ORDER BY voted_at DESC
             """,
             (user_name,)

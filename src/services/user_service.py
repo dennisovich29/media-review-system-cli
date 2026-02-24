@@ -1,28 +1,27 @@
-from services.database import get_connection
+﻿from services.database import get_connection
 from models.user import User
 
 
 class UserService:
-    """Manages user creation, lookup via PostgreSQL."""
+    """Manages user creation, lookup via SQLite."""
 
-    # ── public API ───────────────────────────────────────────────
+    #  public API 
 
     def create_user(self, name: str, subscriptions: list[str] | None = None) -> User:
         conn = get_connection()
         cur = conn.cursor()
         try:
-            cur.execute("INSERT INTO users (name) VALUES (%s) RETURNING id", (name,))
-            user_id = cur.fetchone()["id"]
+            cur.execute("INSERT INTO users (name) VALUES (?)", (name,))
+            user_id = cur.lastrowid
 
             if subscriptions:
                 for genre in subscriptions:
                     cur.execute(
-                        "INSERT INTO user_subscriptions (user_id, genre) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                        "INSERT OR IGNORE INTO user_subscriptions (user_id, genre) VALUES (?, ?)",
                         (user_id, genre.strip().lower())
                     )
 
             conn.commit()
-            # No cache to clear - using direct indexed queries
         except Exception as e:
             conn.rollback()
             if "unique" in str(e).lower():
@@ -37,7 +36,7 @@ class UserService:
         conn = get_connection()
         cur = conn.cursor()
         row = cur.execute(
-            "SELECT id, name FROM users WHERE name = %s", (name,)
+            "SELECT id, name FROM users WHERE name = ? COLLATE NOCASE", (name,)
         ).fetchone()
         if not row:
             conn.close()
@@ -49,7 +48,7 @@ class UserService:
     def get_user_by_id(self, user_id: int) -> User | None:
         conn = get_connection()
         cur = conn.cursor()
-        row = cur.execute("SELECT id, name FROM users WHERE id = %s", (user_id,)).fetchone()
+        row = cur.execute("SELECT id, name FROM users WHERE id = ?", (user_id,)).fetchone()
         if not row:
             conn.close()
             return None
@@ -72,20 +71,20 @@ class UserService:
         conn = get_connection()
         cur = conn.cursor()
         cur.execute(
-            "INSERT INTO user_subscriptions (user_id, genre) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            "INSERT OR IGNORE INTO user_subscriptions (user_id, genre) VALUES (?, ?)",
             (user.id, genre.strip().lower()),
         )
         conn.commit()
         conn.close()
         return self.get_user_by_name(name)  # type: ignore
 
-    # ── helpers ──────────────────────────────────────────────────
+    #  helpers 
 
     @staticmethod
     def _row_to_user(conn, row) -> User:
         cur = conn.cursor()
         subs = cur.execute(
-            "SELECT genre FROM user_subscriptions WHERE user_id = %s", (row["id"],)
+            "SELECT genre FROM user_subscriptions WHERE user_id = ?", (row["id"],)
         ).fetchall()
         user = User(row["name"], [s["genre"] for s in subs])
         user.id = row["id"]

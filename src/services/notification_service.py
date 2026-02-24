@@ -1,4 +1,4 @@
-"""
+﻿"""
 NotificationService: Observer Pattern implementation for review notifications.
 
 When a review is added, this service notifies subscribed users who follow
@@ -27,7 +27,6 @@ class NotificationService:
         Returns:
             Number of notifications created
         """
-        # Use indexed query for media genre (fast with B-tree index)
         genre = get_media_genre(media_name)
         
         if not genre:
@@ -41,18 +40,18 @@ class NotificationService:
             SELECT DISTINCT u.id, u.name
             FROM users u
             JOIN user_subscriptions us ON u.id = us.user_id
-            WHERE us.genre = %s
-              AND u.name != %s
+            WHERE us.genre = ? COLLATE NOCASE
+              AND LOWER(u.name) != LOWER(?)
         """, (genre, reviewer_name)).fetchall()
         
         # Create notifications
         count = 0
-        message = f"{reviewer_name} rated '{media_name}' {rating}★"
+        message = f"{reviewer_name} rated '{media_name}' {rating}\u2605"
         
         for sub in subscribers:
             cur.execute("""
                 INSERT INTO notifications (user_id, message, media_name, is_read)
-                VALUES (%s, %s, %s, FALSE)
+                VALUES (?, ?, ?, 0)
             """, (sub["id"], message, media_name))
             count += 1
         
@@ -71,7 +70,6 @@ class NotificationService:
         Returns:
             List of notification dicts with id, message, media_name, is_read, created_at
         """
-        # Use indexed query for user_id (fast with B-tree index)
         user_id = get_user_id_by_name(user_name)
         
         if not user_id:
@@ -83,15 +81,16 @@ class NotificationService:
         query = """
             SELECT id, message, media_name, is_read, created_at
             FROM notifications
-            WHERE user_id = %s
+            WHERE user_id = ?
         """
+        params = [user_id]
         
         if unread_only:
-            query += " AND is_read = FALSE"
+            query += " AND is_read = 0"
         
         query += " ORDER BY created_at DESC"
         
-        rows = cur.execute(query, (user_id,)).fetchall()
+        rows = cur.execute(query, params).fetchall()
         conn.close()
         
         return [dict(row) for row in rows]
@@ -107,7 +106,6 @@ class NotificationService:
         Returns:
             Number of notifications marked as read
         """
-        # Use indexed query for user_id (fast with B-tree index)
         user_id = get_user_id_by_name(user_name)
         
         if not user_id:
@@ -119,14 +117,14 @@ class NotificationService:
         if notification_id:
             cur.execute("""
                 UPDATE notifications
-                SET is_read = TRUE
-                WHERE id = %s AND user_id = %s
+                SET is_read = 1
+                WHERE id = ? AND user_id = ?
             """, (notification_id, user_id))
         else:
             cur.execute("""
                 UPDATE notifications
-                SET is_read = TRUE
-                WHERE user_id = %s AND is_read = FALSE
+                SET is_read = 1
+                WHERE user_id = ? AND is_read = 0
             """, (user_id,))
         
         count = cur.rowcount

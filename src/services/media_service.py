@@ -1,9 +1,9 @@
-from services.database import get_connection
+﻿from services.database import get_connection
 from models.media import Media, MediaFactory
 
 
 class MediaService:
-    """Manages media items via PostgreSQL – uses MediaFactory for reconstruction."""
+    """Manages media items via SQLite – uses MediaFactory for reconstruction."""
 
     _TABLE_BY_TYPE = {
         "movie": "movies",
@@ -11,7 +11,7 @@ class MediaService:
         "webshow": "webshows",
     }
 
-    # ── public API ───────────────────────────────────────────────
+    #  public API 
 
     def add_media(
         self,
@@ -38,7 +38,7 @@ class MediaService:
             cur.execute(
                 f"""INSERT INTO {table}
                    (name, genre, creator, studio, release_year, seasons)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 (
                     media.name,
                     media.genre,
@@ -62,10 +62,17 @@ class MediaService:
     def get_media_by_name(self, name: str) -> Media | None:
         conn = get_connection()
         cur = conn.cursor()
-        row = cur.execute(
-            "SELECT * FROM media_all WHERE name = %s ORDER BY media_type LIMIT 1",
-            (name,),
-        ).fetchone()
+        row = cur.execute("""
+            SELECT id, name, genre, 'movie' AS media_type, creator, studio, release_year, seasons
+            FROM movies WHERE name = ? COLLATE NOCASE
+            UNION ALL
+            SELECT id, name, genre, 'song' AS media_type, creator, studio, release_year, seasons
+            FROM songs WHERE name = ? COLLATE NOCASE
+            UNION ALL
+            SELECT id, name, genre, 'webshow' AS media_type, creator, studio, release_year, seasons
+            FROM webshows WHERE name = ? COLLATE NOCASE
+            LIMIT 1
+        """, (name, name, name)).fetchone()
         conn.close()
         if not row:
             return None
@@ -75,46 +82,55 @@ class MediaService:
         conn = get_connection()
         cur = conn.cursor()
         if media_type:
+            table = self._TABLE_BY_TYPE.get(media_type.lower())
+            if not table:
+                conn.close()
+                raise ValueError(f"Unknown media type: {media_type}")
             rows = cur.execute(
-                "SELECT * FROM media_all WHERE media_type = %s ORDER BY id",
-                (media_type,),
+                f"SELECT id, name, genre, '{media_type}' AS media_type, creator, studio, release_year, seasons"
+                f" FROM {table} ORDER BY id"
             ).fetchall()
         else:
-            rows = cur.execute("SELECT * FROM media_all ORDER BY media_type, id").fetchall()
+            rows = cur.execute("""
+                SELECT id, name, genre, 'movie' AS media_type, creator, studio, release_year, seasons
+                FROM movies
+                UNION ALL
+                SELECT id, name, genre, 'song' AS media_type, creator, studio, release_year, seasons
+                FROM songs
+                UNION ALL
+                SELECT id, name, genre, 'webshow' AS media_type, creator, studio, release_year, seasons
+                FROM webshows
+                ORDER BY media_type, id
+            """).fetchall()
         conn.close()
         return [self._row_to_media(r) for r in rows]
 
     def search_by_title(self, title: str, use_fulltext: bool = True) -> list[Media]:
         """
-        Search media by title.
-        
+        Search media by title using case-insensitive LIKE matching.
+
         Args:
             title: Search term
-            use_fulltext: Use PostgreSQL full-text search (faster) or ILIKE (slower but simpler)
+            use_fulltext: Ignored (kept for API compatibility; SQLite uses LIKE)
         """
         conn = get_connection()
         cur = conn.cursor()
-        
-        if use_fulltext:
-            # Full-text search: 100x faster for large datasets
-            # Supports fuzzy matching, relevance ranking
-            rows = cur.execute("""
-                SELECT *, ts_rank(to_tsvector('english', name), plainto_tsquery('english', %s)) as rank
-                FROM media_all 
-                WHERE to_tsvector('english', name) @@ plainto_tsquery('english', %s)
-                ORDER BY rank DESC, name
-            """, (title, title)).fetchall()
-        else:
-            # Fallback: ILIKE with leading wildcard (slow for large tables)
-            rows = cur.execute(
-                "SELECT * FROM media_all WHERE name ILIKE %s ORDER BY name",
-                (f"%{title}%",),
-            ).fetchall()
-        
+        pattern = f"%{title}%"
+        rows = cur.execute("""
+            SELECT id, name, genre, 'movie' AS media_type, creator, studio, release_year, seasons
+            FROM movies WHERE LOWER(name) LIKE LOWER(?)
+            UNION ALL
+            SELECT id, name, genre, 'song' AS media_type, creator, studio, release_year, seasons
+            FROM songs WHERE LOWER(name) LIKE LOWER(?)
+            UNION ALL
+            SELECT id, name, genre, 'webshow' AS media_type, creator, studio, release_year, seasons
+            FROM webshows WHERE LOWER(name) LIKE LOWER(?)
+            ORDER BY name
+        """, (pattern, pattern, pattern)).fetchall()
         conn.close()
         return [self._row_to_media(r) for r in rows]
 
-    # ── helpers ──────────────────────────────────────────────────
+    #  helpers 
 
     @staticmethod
     def _row_to_media(row) -> Media:

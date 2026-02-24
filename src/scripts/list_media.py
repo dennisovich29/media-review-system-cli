@@ -60,38 +60,34 @@ def main():
     cur = conn.cursor()
     
     if media_type:
-        # Query specific media type
+        # Query specific media type directly
         table_map = {
             "movie": "movies",
             "song": "songs",
             "webshow": "webshows"
         }
         table = table_map[media_type]
-        
         query = f"""
             SELECT id, name, genre, creator, studio, release_year, seasons,
-                   '{media_type}'::TEXT as media_type
+                   '{media_type}' AS media_type
             FROM {table}
             ORDER BY name
         """
         rows = cur.execute(query).fetchall()
     else:
-        # Query all media types using materialized view
+        # Query all media types directly (no view)
         query = """
-            SELECT id, name, genre, creator, studio, release_year, seasons, media_type
-            FROM media_all_cached
+            SELECT id, name, genre, creator, studio, release_year, seasons, 'movie' AS media_type
+            FROM movies
+            UNION ALL
+            SELECT id, name, genre, creator, studio, release_year, seasons, 'song' AS media_type
+            FROM songs
+            UNION ALL
+            SELECT id, name, genre, creator, studio, release_year, seasons, 'webshow' AS media_type
+            FROM webshows
             ORDER BY media_type, name
         """
-        try:
-            rows = cur.execute(query).fetchall()
-        except Exception:
-            # Fallback to regular view if materialized view unavailable
-            query = """
-                SELECT id, name, genre, creator, studio, release_year, seasons, media_type
-                FROM media_all
-                ORDER BY media_type, name
-            """
-            rows = cur.execute(query).fetchall()
+        rows = cur.execute(query).fetchall()
     
     conn.close()
     
@@ -111,7 +107,7 @@ def main():
     ]
     
     # ═══════════════════════════════════════════════════════════════
-    # Cache results in Redis (TTL: 10 minutes - unified with other caches)
+    # Cache results in Redis (TTL: 2 minutes - unified with other caches)
     # ═══════════════════════════════════════════════════════════════
     if redis_client:
         try:

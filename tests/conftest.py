@@ -3,7 +3,7 @@ Pytest configuration and shared fixtures.
 """
 
 import pytest
-import psycopg
+import sqlite3
 from unittest.mock import Mock, MagicMock
 import sys
 import os
@@ -14,13 +14,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 @pytest.fixture
 def mock_db_connection():
-    """Mock PostgreSQL connection."""
-    conn = Mock(spec=psycopg.Connection)
+    """Mock SQLite connection."""
+    conn = Mock(spec=sqlite3.Connection)
     cursor = Mock()
     conn.cursor.return_value = cursor
     cursor.execute.return_value = cursor
     cursor.fetchone.return_value = None
     cursor.fetchall.return_value = []
+    cursor.lastrowid = 1
+    cursor.rowcount = 0
     conn.commit.return_value = None
     conn.close.return_value = None
     return conn

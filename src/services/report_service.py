@@ -1,4 +1,4 @@
-"""Report service for generating user activity and analytics reports."""
+﻿"""Report service for generating user activity and analytics reports."""
 from typing import Dict, List, Any
 from services.database import get_connection
 
@@ -23,12 +23,11 @@ class ReportService:
         cur.execute("""
             SELECT id, name
             FROM users
-            WHERE LOWER(name) = LOWER(%s)
+            WHERE LOWER(name) = LOWER(?)
         """, (user_name,))
         user_row = cur.fetchone()
         
         if not user_row:
-            cur.close()
             conn.close()
             return None
         
@@ -39,7 +38,7 @@ class ReportService:
         cur.execute("""
             SELECT genre
             FROM user_subscriptions
-            WHERE user_id = %s
+            WHERE user_id = ?
         """, (user_id,))
         subscriptions = [row['genre'] for row in cur.fetchall()]
         
@@ -54,7 +53,7 @@ class ReportService:
                 SUM(downvotes) as total_downvotes_received,
                 SUM(upvotes - downvotes) as net_score
             FROM reviews
-            WHERE LOWER(user_name) = LOWER(%s)
+            WHERE LOWER(user_name) = LOWER(?)
         """, (user_name,))
         review_stats = cur.fetchone()
         
@@ -70,7 +69,7 @@ class ReportService:
                 r.downvotes,
                 (r.upvotes - r.downvotes) as net_score
             FROM reviews r
-            WHERE LOWER(r.user_name) = LOWER(%s)
+            WHERE LOWER(r.user_name) = LOWER(?)
             ORDER BY r.created_at DESC
         """, (user_name,))
         reviews = cur.fetchall()
@@ -82,7 +81,7 @@ class ReportService:
                 SUM(CASE WHEN vote_type = 'upvote' THEN 1 ELSE 0 END) as upvotes_cast,
                 SUM(CASE WHEN vote_type = 'downvote' THEN 1 ELSE 0 END) as downvotes_cast
             FROM review_votes
-            WHERE LOWER(user_name) = LOWER(%s)
+            WHERE LOWER(user_name) = LOWER(?)
         """, (user_name,))
         vote_stats = cur.fetchone()
         
@@ -97,7 +96,7 @@ class ReportService:
                 r.rating AS review_rating
             FROM review_votes rv
             JOIN reviews r ON rv.review_id = r.id
-            WHERE LOWER(rv.user_name) = LOWER(%s)
+            WHERE LOWER(rv.user_name) = LOWER(?)
             ORDER BY rv.voted_at DESC
             LIMIT 20
         """, (user_name,))
@@ -109,14 +108,19 @@ class ReportService:
                 m.media_type,
                 COUNT(*) as count
             FROM reviews r
-            JOIN media_all m ON LOWER(r.media_name) = LOWER(m.name)
-            WHERE LOWER(r.user_name) = LOWER(%s)
+            JOIN (
+                SELECT name, 'movie' AS media_type FROM movies
+                UNION ALL
+                SELECT name, 'song' AS media_type FROM songs
+                UNION ALL
+                SELECT name, 'webshow' AS media_type FROM webshows
+            ) m ON LOWER(r.media_name) = LOWER(m.name)
+            WHERE LOWER(r.user_name) = LOWER(?)
             GROUP BY m.media_type
             ORDER BY count DESC
         """, (user_name,))
         media_type_breakdown = cur.fetchall()
         
-        cur.close()
         conn.close()
         
         # Build report
@@ -125,8 +129,8 @@ class ReportService:
                 'id': user_id,
                 'name': name,
                 'subscriptions': subscriptions,
-                'is_admin': False,  # Not tracking admin status in current schema
-                'member_since': 'N/A'  # Not tracking created_at in current schema
+                'is_admin': False,
+                'member_since': 'N/A'
             },
             'review_stats': {
                 'total_reviews': review_stats['total_reviews'] or 0,
@@ -157,7 +161,7 @@ class ReportService:
                     'downvotes': row['downvotes'],
                     'net_score': row['net_score']
                 }
-                for row in reviews[:10]  # Show last 10 reviews
+                for row in reviews[:10]
             ],
             'recent_votes_cast': [
                 {
@@ -166,7 +170,7 @@ class ReportService:
                     'voted_at': row['voted_at'],
                     'media_name': row['media_name'],
                     'review_author': row['review_author'],
-                    'review_rating': row.get('review_rating')
+                    'review_rating': row.get('review_rating') if hasattr(row, 'get') else row['review_rating']
                 }
                 for row in votes_cast
             ]
@@ -199,17 +203,18 @@ class ReportService:
                 r.downvotes,
                 (r.upvotes - r.downvotes) as net_score
             FROM reviews r
-            WHERE LOWER(r.user_name) = LOWER(%s)
+            WHERE LOWER(r.user_name) = LOWER(?)
             ORDER BY r.created_at DESC
         """
+        params = [user_name]
         
         if limit:
-            query += " LIMIT %s"
+            query += " LIMIT ?"
+            params.append(limit)
         
-        cur.execute(query, (user_name, limit) if limit else (user_name,))
+        cur.execute(query, params)
         reviews = cur.fetchall()
         
-        cur.close()
         conn.close()
         
         return [
@@ -250,17 +255,18 @@ class ReportService:
                 r.rating
             FROM review_votes rv
             JOIN reviews r ON rv.review_id = r.id
-            WHERE LOWER(rv.user_name) = LOWER(%s)
+            WHERE LOWER(rv.user_name) = LOWER(?)
             ORDER BY rv.voted_at DESC
         """
+        params = [user_name]
         
         if limit:
-            query += " LIMIT %s"
+            query += " LIMIT ?"
+            params.append(limit)
         
-        cur.execute(query, (user_name, limit) if limit else (user_name,))
+        cur.execute(query, params)
         votes = cur.fetchall()
         
-        cur.close()
         conn.close()
         
         return [

@@ -6,24 +6,17 @@ Centralizes all TTL and cache-related settings.
 # ═══════════════════════════════════════════════════════════════
 # STANDARD CACHE TTL (Time To Live)
 # ═══════════════════════════════════════════════════════════════
-# All caches use a unified 10-minute TTL for consistency:
+# All caches use a unified 2-minute TTL:
 # - Recommendations: Personalized lists change with new reviews
 # - Media ratings: Credibility scores update with votes
 # - Media listings: Media additions are infrequent
 # - User reports: Activity data changes gradually
-# 
-# Why 10 minutes?
-# - Balances freshness with performance
-# - Reduces database load (6 refreshes per hour)
-# - Users see updates within acceptable timeframe
-# - Aligns with materialized view refresh interval
 # ═══════════════════════════════════════════════════════════════
 
-CACHE_TTL_SECONDS = 600  # 10 minutes (standard for all caches)
+CACHE_TTL_SECONDS = 120  # 2 minutes (standard for all caches)
 
-# Convenience constants
-CACHE_TTL_MINUTES = CACHE_TTL_SECONDS // 60  # 10 minutes
-MATERIALIZED_VIEW_REFRESH_MINUTES = CACHE_TTL_MINUTES  # 10 minutes (matches cache TTL)
+# Convenience constant
+CACHE_TTL_MINUTES = CACHE_TTL_SECONDS // 60  # 2 minutes
 
 
 # ═══════════════════════════════════════════════════════════════
