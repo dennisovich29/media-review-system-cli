@@ -6,7 +6,7 @@ import random
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from services.database import get_connection
+from database.database_op import get_connection
 from factory.service_factory import ServiceFactory
 from models.media import Movie, Song, WebShow
 from models.review import Review
@@ -313,7 +313,7 @@ def main():
     print()
 
     # Ensure all tables exist before clearing/inserting
-    from services.database import init_db
+    from database.database_op import init_db
     init_db()
 
     # Clear existing data

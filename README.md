@@ -8,7 +8,7 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 ## Base Features 
 1. **User Management**: Simple user creation with username only. Validates uniqueness before account creation using SQLite's `COLLATE NOCASE` for case-insensitive matching.
 
-2. **SQLite**: Embedded relational database — zero configuration, no server required. Uses `sqlite3` (Python standard library) with WAL journal mode for improved concurrent read performance. All schema management in `services/database.py`.
+2. **SQLite**: Embedded relational database — zero configuration, no server required. Uses `sqlite3` (Python standard library) with WAL journal mode for improved concurrent read performance. All schema management in `database/database_op.py`.
 
 3. **Redis**: Redis caching layer (Tier 1 only). Provides faster response times for recommendations with unified 2-minute TTL across all cache types. Cache miss falls back directly to SQLite queries. Includes pattern-based cache invalidation when reviews are added.
 
@@ -54,7 +54,7 @@ The system is organized as a classic layered architecture. Each layer has a sing
   Model layer      (models/)
         │
         ▼
-SQLite via sqlite3  (services/database.py)
+SQLite via sqlite3  (database/database_op.py)
 ```
 
 The database layer uses SQLite with Python's built-in `sqlite3` module. WAL journal mode and foreign-key enforcement are enabled on every connection. Multithreaded workloads (bulk reviews) are handled via `ThreadPoolExecutor` with configurable worker threads (default: 4).
@@ -65,6 +65,9 @@ The database layer uses SQLite with Python's built-in `sqlite3` module. WAL jour
 ReviewSystemCli/
 ├── src/
 │   ├── main.py              # CLI entry point — argument parsing and script delegation
+│   │
+│   ├── database/              # Database layer 
+│   │    └── database_op.py       # SQLite schema initialization (sqlite3, WAL journeling mode)
 │   │
 │   ├── factory/             # Factory pattern implementations
 │   │   ├── __init__.py
@@ -79,7 +82,6 @@ ReviewSystemCli/
 │   │
 │   ├── services/            # Business logic — orchestrates database operations
 │   │   ├── __init__.py
-│   │   ├── database.py      # SQLite schema initialization (sqlite3, WAL mode)
 │   │   ├── user_service.py  # User CRUD operations
 │   │   ├── media_service.py # Media operations with LIKE-based title search
 │   │   ├── review_service.py # Review operations with Observer pattern

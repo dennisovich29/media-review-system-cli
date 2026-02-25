@@ -1,7 +1,6 @@
 ﻿import csv
-import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from services.database import get_connection
+from database.database_op import get_connection
 from models.review import Review
 
 

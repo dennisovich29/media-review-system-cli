@@ -54,7 +54,7 @@ def main():
     # ═══════════════════════════════════════════════════════════════
     # Cache miss - Query from database
     # ═══════════════════════════════════════════════════════════════
-    from services.database import get_connection
+    from database.database_op import get_connection
     
     conn = get_connection()
     cur = conn.cursor()

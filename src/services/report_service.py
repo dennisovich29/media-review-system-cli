@@ -1,6 +1,6 @@
 ﻿"""Report service for generating user activity and analytics reports."""
 from typing import Dict, List, Any
-from services.database import get_connection
+from database.database_op import get_connection
 
 
 class ReportService:

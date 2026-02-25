@@ -1,6 +1,5 @@
 ﻿"""Vote service for managing review voting system."""
-from services.database import get_connection
-from utils.redis_helpers import get_redis
+from database.database_op import get_connection
 
 
 class VoteService:

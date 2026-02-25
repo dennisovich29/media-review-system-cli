@@ -6,7 +6,7 @@ the media's genre.
 """
 
 from typing import Optional
-from services.database import get_connection, get_user_id_by_name, get_media_genre
+from database.database_op import get_connection, get_user_id_by_name, get_media_genre
 
 
 class NotificationService:
