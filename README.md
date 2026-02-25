@@ -2,10 +2,10 @@
 
 A SQLite-backed, CLI-driven media review and recommendation platform built with Python 3.14. The system lets users review movies, web shows, and songs, vote on reviews, receive genre-based notifications, and get personalized media recommendations.
 
-
 # Features
 
-## Base Features 
+## Base Features
+
 1. **User Management**: Simple user creation with username only. Validates uniqueness before account creation using SQLite's `COLLATE NOCASE` for case-insensitive matching.
 
 2. **SQLite**: Embedded relational database — zero configuration, no server required. Uses `sqlite3` (Python standard library) with WAL journal mode for improved concurrent read performance. All schema management in `database/database_op.py`.
@@ -20,7 +20,8 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 
 7. **Git Version Control**: Complete project history with atomic commits, feature branches, and comprehensive documentation updates tracked across all development phases.
 
-## Extra Features 
+## Extra Features
+
 1. **Voting System**: Users can upvote/downvote reviews with duplicate prevention and self-vote blocking. Tracks individual votes in `review_votes` table with unique constraint on `(review_id, user_name)`.
 
 2. **Credibility-Weighted Rating System**: Reviews are weighted by community validation: `credibility = 1.0 + (net_score × 0.1)`. Reviews with +5 net upvotes get 50% bonus weight, while -3 net downvotes receive 30% penalty. Prevents spam and outlier reviews from skewing media ratings.
@@ -35,7 +36,6 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 2. **Standard Library:** Uses Python's built-in `sqlite3` module — no additional drivers to install
 3. **WAL Mode:** Write-Ahead Logging enables concurrent reads during writes, suitable for multi-threaded bulk imports
 4. **Portability:** Single-file database is easy to back up, share, and move between environments
-
 
 ## Architecture Overview
 
@@ -133,29 +133,36 @@ ReviewSystemCli/
 ## Layer Responsibilities
 
 ### CLI Layer — `src/main.py` and `scripts/`
+
 The entry point. Parses arguments with `argparse` and delegates to the appropriate script function. Each script in `scripts/` handles a single command and contains no business logic.
 
 ### Factory Layer — `factory/`
+
 Implements the **Factory Pattern** to centralize service creation and dependency management:
+
 - **ServiceFactory**: Provides singleton instances of services with proper dependency injection
 - **ReportFactory**: Creates different types of user activity and voting reports
 
 ### Service Layer — `services/`
+
 Orchestrates business rules. Each service encapsulates operations for a specific domain and communicates with SQLite directly via `sqlite3`. Services are responsible for:
+
 - Enforcing business rules (e.g., preventing duplicate votes, validating rating ranges)
 - Coordinating database operations
 - Triggering cross-cutting concerns (Observer notifications, cache invalidation)
 
 ### Model Layer — `models/`
+
 Plain Python classes representing domain entities. These are **not** ORM models — they use standard dataclasses and inheritance Following Single Responsiblity Principle :
+
 - `User`: Stores user info and genre subscriptions
 - `Media` (abstract), `Movie`, `Song`, `WebShow`: Polymorphic media types
 - `Review`: Review with voting metrics (upvotes, downvotes, net score)
 
-
-
 ### Database Layer — `services/database.py`
+
 Direct SQLite interaction via the built-in `sqlite3` module. Defines the schema with support for:
+
 - `COLLATE NOCASE` for case-insensitive text matching on all TEXT columns
 - Separate tables for movies, songs, webshows
 - Cross-media queries use inline `UNION ALL` across movies/songs/webshows tables
@@ -164,6 +171,7 @@ Direct SQLite interaction via the built-in `sqlite3` module. Defines the schema 
 ## Database Schema
 
 ### Entity Relationships
+
 ```
 users ──< user_subscriptions  (one user → many genre subscriptions)
 users ──< reviews              (one user → many reviews)
@@ -177,19 +185,25 @@ media ──< notifications
 ### Key Tables
 
 #### `users`
+
 Stores user accounts with username as a unique case-insensitive identifier.
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `name` (TEXT COLLATE NOCASE, unique)
 
 #### `user_subscriptions`
+
 Tracks which genres each user is subscribed to for notifications.
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `user_id` (foreign key → users)
 - `genre` (TEXT COLLATE NOCASE)
 - Unique constraint on `(user_id, genre)`
 
 #### `movies`, `songs`, `webshows`
+
 Three separate tables for different media types with identical schemas:
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `name` (TEXT COLLATE NOCASE, unique)
 - `genre` (TEXT COLLATE NOCASE)
@@ -199,7 +213,9 @@ Three separate tables for different media types with identical schemas:
 - `seasons` (INTEGER, only used for webshows)
 
 #### `reviews`
+
 User reviews with voting metrics.
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `media_name` (TEXT COLLATE NOCASE)
 - `user_name` (TEXT COLLATE NOCASE)
@@ -210,7 +226,9 @@ User reviews with voting metrics.
 - `downvotes` (INTEGER, default 0)
 
 #### `review_votes`
+
 Tracks individual votes to prevent duplicate voting.
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `review_id` (foreign key → reviews)
 - `user_name` (TEXT COLLATE NOCASE)
@@ -218,7 +236,9 @@ Tracks individual votes to prevent duplicate voting.
 - Unique constraint on `(review_id, user_name)`
 
 #### `notifications`
+
 Genre-based notifications triggered when reviews are submitted.
+
 - `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
 - `user_id` (foreign key → users)
 - `message` (TEXT)
@@ -242,6 +262,7 @@ recommendation_service = ServiceFactory.get_recommendation_service()
 ```
 
 **Benefits:**
+
 - Single source of truth for service dependencies
 - Lazy initialization — services are created only when needed
 - Easy testing — factory can be reset between tests
@@ -273,12 +294,14 @@ SQLite INSERT into notifications
 ```
 
 **How it works:**
+
 1. `ServiceFactory.get_review_service()` injects `NotificationService` into `ReviewService`
 2. When `add_review()` is called, `ReviewService` triggers `notify_new_review()`
 3. `NotificationService` queries users subscribed to the media's genre
 4. Notifications are created for all matching subscribers (excluding the reviewer)
 
 **Benefits:**
+
 - Decouples review logic from notification logic
 - New observers (e.g., email, push notifications) can be added via factory without touching `ReviewService`
 - Testable in isolation — mock `NotificationService` in tests
@@ -320,6 +343,7 @@ final_recommendations = (genre_recommendations × 70%)
 ### Caching Architecture
 
 **Redis Cache (1-2ms latency)**
+
 - Stores pre-computed recommendations per user
 - **TTL: 2 minutes (standard across all caches)**
 - Hit rate: ~85% for active users
@@ -328,6 +352,7 @@ final_recommendations = (genre_recommendations × 70%)
 On a cache miss, recommendations are computed by querying the `movies`, `songs`, and `webshows` tables directly via inline `UNION ALL`, then cached in Redis.
 
 **Cache Flow:**
+
 ```
 Request → Redis (hit?) → Return cached result
               ↓ (miss)
@@ -339,12 +364,14 @@ Request → Redis (hit?) → Return cached result
 Personalizes recommendations based on the user's genre subscriptions.
 
 **Algorithm:**
+
 1. Query top-rated media in the user's subscribed genres
 2. Filter for media with at least 2 reviews (prevents outliers)
 3. Sort by average rating and review count
 4. Limit to 5 items per genre to prevent genre dominance
 
 **SQLite Query:**
+
 ```sql
 SELECT m.genre, m.name AS media_name,
        ROUND(AVG(r.rating), 2) AS avg_rating,
@@ -364,6 +391,7 @@ ORDER BY m.genre, avg_rating DESC, review_count DESC
 Surfaces popular media across all genres to encourage discovery beyond subscribed genres.
 
 **Algorithm:**
+
 1. Query top-rated media across all media types
 2. Exclude media already in genre recommendations (no duplicates)
 3. Sort by average rating and review count (descending order)
@@ -371,6 +399,7 @@ Surfaces popular media across all genres to encourage discovery beyond subscribe
 5. Fill remaining slots (up to requested limit)
 
 **SQLite Query:**
+
 ```sql
 SELECT m.name, m.genre, 
        ROUND(AVG(r.rating), 2) AS avg_rating,
@@ -386,6 +415,7 @@ LIMIT ?
 ```
 
 **Benefits:**
+
 - **Performance:** 1-2ms response time for cached recommendations (98% faster than cold queries)
 - **Personalization:** 70% of recommendations match user interests
 - **Discovery:** 30% trending content exposes users to new genres
@@ -398,10 +428,12 @@ LIMIT ?
 ### Voting Mechanism
 
 Users can upvote or downvote reviews to signal quality. The system prevents:
+
 - Users from voting on their own reviews
 - Duplicate votes from the same user on the same review
 
 **Vote Recording:**
+
 ```sql
 -- Check for existing vote
 SELECT vote_type FROM review_votes
@@ -422,6 +454,7 @@ UPDATE reviews SET upvotes = upvotes + 1 WHERE id = ?
 The **media rating** system calculates a weighted average that adjusts each review's contribution based on its credibility score.
 
 **Credibility Score:**
+
 ```
 credibility = 1.0 + (net_score × 0.1)
 
@@ -430,16 +463,19 @@ where:
 ```
 
 **Example:**
+
 - Review with +5 net score: credibility = 1.5 (50% bonus weight)
 - Review with 0 net score: credibility = 1.0 (neutral weight)
 - Review with -3 net score: credibility = 0.7 (30% penalty)
 
 **Weighted Average Formula:**
+
 ```
 weighted_avg = Σ(rating × credibility) / Σ(credibility)
 ```
 
 **SQLite Query:**
+
 ```sql
 SELECT 
     ROUND(
@@ -451,6 +487,7 @@ WHERE LOWER(media_name) = LOWER(?)
 ```
 
 **Benefits:**
+
 - Community-validated reviews carry more weight
 - Low-quality or spam reviews are automatically downweighted
 - Prevents single outlier reviews from skewing the media's overall rating
@@ -458,7 +495,9 @@ WHERE LOWER(media_name) = LOWER(?)
 ## Concurrency Model
 
 ### Standard Commands
+
 All standard CLI commands use synchronous SQLite connections via the built-in `sqlite3` module. Each command:
+
 1. Opens a connection via `get_connection()` (enables WAL mode and FK constraints)
 2. Executes queries with a cursor
 3. Commits and closes the connection
@@ -468,6 +507,7 @@ All standard CLI commands use synchronous SQLite connections via the built-in `s
 Processing multiple reviews from a CSV file uses **ThreadPoolExecutor** for concurrent processing.
 
 #### ThreadPoolExecutor Implementation
+
 ```
 ThreadPoolExecutor (configurable workers, default: 4)
     │
@@ -478,12 +518,14 @@ ThreadPoolExecutor (configurable workers, default: 4)
 ```
 
 Each worker thread:
+
 - Opens its own SQLite connection (SQLite supports concurrent reads; WAL mode enables overlap with writes)
 - Processes assigned reviews from the CSV
 - Triggers Observer pattern notifications for each review
 - Closes the connection on completion
 
 **Usage:**
+
 ```bash
 # Interactive mode with configurable workers
 uv run python src/main.py --bulk-review
@@ -492,6 +534,7 @@ uv run python src/main.py --bulk-review
 ```
 
 **Performance Comparison:**
+
 | Method          | 100 Reviews | 500 Reviews | Speedup |
 |-----------------|-------------|-------------|--------|
 | 1 Worker        | ~5 seconds  | ~25 seconds | 1x     |
@@ -499,6 +542,7 @@ uv run python src/main.py --bulk-review
 | Multithreaded (8) | ~0.7 seconds | ~3.5 seconds  | ~7.1x  |
 
 **Notes:**
+
 - Each worker processes reviews independently with its own database connection
 - Optimal worker count: typically CPU cores - 1
 - Database connection pool should accommodate max_workers + buffer
@@ -511,6 +555,7 @@ Redis serves as a **Redis caching layer** with 2-minute TTL, improving response 
 ### Current Implementation
 
 #### 1. Recommendation Caching
+
 ```python
 # In RecommendationService
 from utils.cache_config import CACHE_TTL_SECONDS, CACHE_PREFIX_RECOMMENDATIONS
@@ -531,7 +576,9 @@ def get_recommendations(self, username: str, limit: int = 10):
 ```
 
 #### 2. Cache Invalidation on Review Updates
+
 When a review is added, related caches are invalidated using standardized prefixes:
+
 ```python
 # In ReviewService
 from utils.cache_config import CACHE_PREFIX_RECOMMENDATIONS, CACHE_PREFIX_RATING
@@ -551,6 +598,7 @@ def add_review(self, ...):
 ```
 
 #### 3. Media Rating Cache
+
 ```python
 # Cache credibility-weighted ratings
 from utils.cache_config import CACHE_TTL_SECONDS, CACHE_PREFIX_RATING
@@ -563,6 +611,7 @@ if not rating:
 ```
 
 #### 4. Media List Cache
+
 ```python
 # Cache all media listings
 from utils.cache_config import CACHE_TTL_SECONDS, CACHE_PREFIX_MEDIA_LIST
@@ -589,6 +638,7 @@ cache.setex(cache_key, CACHE_TTL_SECONDS, json.dumps(media_list))  # Standard 2-
 ### Redis Configuration
 
 **Connection Singleton:**
+
 ```python
 from utils.redis_helpers import get_redis_client
 
@@ -598,6 +648,7 @@ cache.setex('key', 3600, 'value')  # 1-hour expiry
 ```
 
 **Connection Settings:**
+
 - Host: `localhost` (configurable)
 - Port: `6379` (default)
 - Database: `0`
@@ -618,6 +669,7 @@ from utils.cache_config import (
 ```
 
 **Benefits:**
+
 - **Single source of truth:** Change TTL globally by updating one constant
 - **Consistency:** All caches expire at the same interval
 - **Alignment:** Cache TTL (2 minutes) is consistent across all cache types
@@ -626,6 +678,7 @@ from utils.cache_config import (
 ### Future Extensions
 
 Redis is architected to support:
+
 - **Session Management:** Store active user sessions across terminal instances
 - **Rate Limiting:** Prevent spam reviews/votes using sliding window counters
 - **Leaderboards:** Sorted sets for top-rated media and top contributors
@@ -670,6 +723,7 @@ media_name, rating, comment
 ```
 
 **Example (`sample_reviews.csv`):**
+
 ```csv
 The Matrix, 5, Revolutionary sci-fi masterpiece
 Inception, 4.5, Mind-bending storytelling
@@ -678,11 +732,13 @@ Breaking Bad, 5, Best TV series ever made
 ```
 
 **Processing Options:**
+
 - **Multithreading:** Parallel processing with configurable workers (default: 4). Enter desired worker count when prompted.
 
 ## Setup and Running
 
 ### Prerequisites
+
 - **Python 3.14** or later
 - **Redis** (optional, for caching)
 - **uv** (recommended) or pip
@@ -692,6 +748,7 @@ Breaking Bad, 5, Best TV series ever made
 ### Installation
 
 1. **Clone the repository:**
+
 ```bash
 cd ReviewSystemCli
 ```
@@ -702,6 +759,7 @@ uv sync
 ```
 
 This installs:
+
 - `redis` — Redis client for caching (optional)
 - `faker` — Fake data generation for testing
 
@@ -710,6 +768,7 @@ This installs:
 3. **Configure SQLite database path (optional):**
 
 By default, the database file is created as `review_system.db` in the working directory. Override with an environment variable:
+
 ```bash
 # Optional: set custom database path
 export SQLITE_DB_PATH="/path/to/my_reviews.db"
@@ -717,6 +776,7 @@ export SQLITE_DB_PATH="/path/to/my_reviews.db"
 
 **Optional - Cache Configuration:**
 All cache settings (TTL, key prefixes) are centralized in [src/utils/cache_config.py](src/utils/cache_config.py):
+
 ```python
 CACHE_TTL_SECONDS = 120  # 2 minutes (modify to change all caches)
 ```
@@ -727,36 +787,42 @@ uv run python src/main.py --generate-data
 ```
 
 This will:
+
 - Create all tables and indexes automatically (SQLite file created on first run)
 - Populate sample users, media, and reviews
 
 ### Running Commands
 
 **Create a user:**
+
 ```bash
 uv run python src/main.py --create-user
 # Enter username when prompted
 ```
 
 **Add a review:**
+
 ```bash
 uv run python src/main.py --add-review
 # Follow interactive prompts
 ```
 
 **Get personalized recommendations:**
+
 ```bash
 uv run python src/main.py --recommend
 # Enter your username
 ```
 
 **Bulk import reviews:**
+
 ```bash
 uv run python src/main.py --bulk-review
 # Enter CSV file path and processing options
 ```
 
 **View user activity report:**
+
 ```bash
 uv run python src/main.py --user-activity
 # Enter username to see comprehensive stats
@@ -771,11 +837,6 @@ uv run python src/main.py --user-activity
 | `faker` | Generate realistic fake data for testing and demonstrations |
 
 **Configuration Files:**
+
 - [src/utils/cache_config.py](src/utils/cache_config.py) — Centralized cache TTL (2 min), key prefixes, Redis connection settings
 - [src/utils/database_helpers.py](src/utils/database_helpers.py) — SQLite connection and `SQLITE_DB_PATH` env var
-
-
-
-
-
-

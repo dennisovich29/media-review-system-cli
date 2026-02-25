@@ -7,7 +7,12 @@ import sys
 import os
 import argparse
 
+# Reconfigure stdout to UTF-8 so emoji output works on Windows terminals
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 sys.path.insert(0, os.path.dirname(__file__))
+
 
 from scripts import (
     generate_fake_data,

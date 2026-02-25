@@ -5,6 +5,8 @@
 ```
 ReviewSystemCli/
 ├── src/
+│   ├── database/                   # Database Module
+│   │   └── database_op.py         # SQLite schema init + re-exports DB helpers
 │   ├── factory/                    # Factory Pattern
 │   │   ├── service_factory.py     # Singleton service factory with DI
 │   │   └── report_factory.py      # Report generation factory
@@ -13,22 +15,21 @@ ReviewSystemCli/
 │   │   ├── media.py               # Media models + MediaFactory
 │   │   └── review.py              # Review model (with votes)
 │   ├── services/                   # Business Logic
-│   │   ├── database.py            # SQLite schema init
 │   │   ├── redis.py               # Redis cache service (re-exports redis_helpers)
 │   │   ├── user_service.py        # User CRUD operations
-│   │   ├── media_service.py       # Media operations + LIKE-based title search
+│   │   ├── media_service.py       # Media operations + COLLATE NOCASE title search
 │   │   ├── review_service.py      # Review operations (Observer)
-│   │   ├── vote_service.py        # Voting validation + counter updates
+│   │   ├── vote_service.py        # Voting validation + app-managed counter updates
 │   │   ├── notification_service.py # Observer for reviews
 │   │   ├── recommendation_service.py # Redis-cached recommendations
 │   │   └── report_service.py      # User activity reports
 │   ├── scripts/                    # CLI Scripts (one per command)
 │   │   ├── create_user.py         # Create new user
 │   │   ├── add_review.py          # Add single review
-│   │   ├── bulk_review.py         # ThreadPoolExecutor bulk import
+│   │   ├── bulk_review.py         # ThreadPoolExecutor bulk import (CSV)
 │   │   ├── view_reviews.py        # View reviews for media
 │   │   ├── vote_review.py         # Upvote/downvote a review
-│   │   ├── search.py              # Full-text media search
+│   │   ├── search.py              # COLLATE NOCASE media title search
 │   │   ├── recommend.py           # Personalized recommendations
 │   │   ├── top_rated.py           # Top-rated media
 │   │   ├── notifications.py       # View user notifications
@@ -36,15 +37,15 @@ ReviewSystemCli/
 │   │   ├── media_rating.py        # Credibility-weighted ratings
 │   │   ├── list_media.py          # List all media with Redis cache
 │   │   ├── list_users.py          # List all registered users
-│   │   ├── cache_refresher.py     # Background daemon (Redis key eviction)
+│   │   ├── cache_refresher.py     # Manual cache warm-up script
 │   │   └── generate_fake_data.py  # Seed database with fake data
 │   ├── utils/                      # Utilities
 │       ├── cache_config.py        # Centralized cache TTL (2 min) & key prefixes
-│   │   ├── database_helpers.py    # SQLite connection (sqlite3) + indexed helpers
-│   │   ├── redis_helpers.py       # Redis client singleton
+│   │   ├── database_helpers.py    # SQLite connection (sqlite3, WAL) + indexed helpers
+│   │   ├── redis_helpers.py       # Redis client singleton (optional)
 │   │   ├── input_helpers.py       # CLI input validation
 │   │   └── display_helpers.py     # Formatted CLI output helpers
-│   └── main.py                     # CLI entry point (argparse)
+│   └── main.py                     # CLI entry point (argparse, 14 flags)
 ├── tests/                          # Test suite
 │   ├── conftest.py                # Shared fixtures
 │   ├── test_factory.py            # Factory pattern tests
@@ -54,7 +55,9 @@ ReviewSystemCli/
 │   └── test_utils.py              # Utility tests
 ├── MarkdownFiles/                  # Extended documentation
 ├── UML_DIAGRAMS.md                 # Full Mermaid UML suite
+├── TECHNICAL_DEEP_DIVE.md          # Architecture deep dive
 ├── README.md
+├── review_system.db                # SQLite database file (auto-created)
 ├── sample_reviews.csv              # Example bulk review CSV
 ├── pyproject.toml                  # Dependencies
 └── pytest.ini                      # Test configuration
@@ -63,11 +66,9 @@ ReviewSystemCli/
 ## 1. Class Diagram - Core Domain Models
 
 ```mermaid
----
-title: Domain Models - Media Review System
----
 classDiagram
-    %% Core Domain Models
+    %% Title: Domain Models - Media Review System
+
     class User {
         +int id
         +string name
@@ -80,7 +81,7 @@ classDiagram
 
     class Media {
         <<abstract>>
-        +int|None id
+        +int id
         +string name
         +string genre
         +string media_type
@@ -90,27 +91,27 @@ classDiagram
         +int seasons
         +string _creator_label$
         +string _studio_label$
-        +detail_str()* string
+        +detail_str() string
         +__repr__() string
     }
 
     class Movie {
-        +string _creator_label$ = "Director"
-        +string _studio_label$ = "Studio"
+        +string _creator_label$
+        +string _studio_label$
         +__init__(name, genre, creator, studio, release_year)
         +detail_str() string
     }
 
     class Song {
-        +string _creator_label$ = "Artist"
-        +string _studio_label$ = "Album"
+        +string _creator_label$
+        +string _studio_label$
         +__init__(name, genre, creator, studio, release_year)
         +detail_str() string
     }
 
     class WebShow {
-        +string _creator_label$ = "Creator"
-        +string _studio_label$ = "Platform"
+        +string _creator_label$
+        +string _studio_label$
         +__init__(name, genre, creator, studio, release_year, seasons)
         +detail_str() string
     }
@@ -121,7 +122,7 @@ classDiagram
         +string user_name
         +float rating
         +string comment
-        +datetime created_at
+        +string created_at
         +int upvotes
         +int downvotes
         +__init__(media_name, user_name, rating, comment)
@@ -131,33 +132,26 @@ classDiagram
 
     class MediaFactory {
         <<factory>>
-        -dict~string,type~ _registry$
-        +supported_types()$ list~string~
-        +create(media_type, name, genre, **kwargs)$ Media
+        -dict _registry$
+        +supported_types()$ list
+        +create(media_type, name, genre, kwargs)$ Media
     }
 
-    %% Relationships
     Media <|-- Movie : Inheritance
     Media <|-- Song : Inheritance
     Media <|-- WebShow : Inheritance
     MediaFactory ..> Media : creates
-    MediaFactory --> Movie : registry["movie"]
-    MediaFactory --> Song : registry["song"]
-    MediaFactory --> WebShow : registry["webshow"]
-
-    %% Notes
-    note for MediaFactory "Factory Pattern: Creates correct Media subclass\nbased on media_type string parameter.\nSupports: movie, song, webshow"
-    note for Media "Abstract base class with polymorphic\ndetail_str() method for type-specific display"
+    MediaFactory --> Movie
+    MediaFactory --> Song
+    MediaFactory --> WebShow
 ```
 
 ## 2. Class Diagram - Service Layer & Factories
 
 ```mermaid
----
-title: Service Layer & Factories - Media Review System
----
 classDiagram
-    %% Factory Pattern
+    %% Title: Service Layer and Factories - Media Review System
+
     class ServiceFactory {
         <<singleton>>
         -ReviewService _review_service$
@@ -184,22 +178,21 @@ classDiagram
         +generate_user_votes_report(user_name)$ list
     }
 
-    %% Core Services
     class UserService {
         +create_user(name, subscriptions) User
-        +get_user_by_name(name) User|None
-        +get_user_by_id(id) User|None
-        +list_users() list~User~
+        +get_user_by_name(name) User
+        +get_user_by_id(id) User
+        +list_users() list
         +subscribe_user(name, genre) User
         -_row_to_user(conn, row)$ User
     }
 
     class MediaService {
         -dict _TABLE_BY_TYPE$
-        +add_media(media_type, name, genre, **kwargs) Media
-        +get_media_by_name(name) Media|None
-        +list_media(media_type) list~Media~
-        +search_by_title(title, use_fulltext) list~Media~
+        +add_media(media_type, name, genre, kwargs) Media
+        +get_media_by_name(name) Media
+        +list_media(media_type) list
+        +search_by_title(title) list
         -_row_to_media(row)$ Media
     }
 
@@ -208,28 +201,27 @@ classDiagram
         -CacheService _cache_service
         +__init__(notification_service, cache_service)
         +add_review(media_name, user_name, rating, comment) Review
-        +bulk_review_from_file(path, user, use_threading, max_workers) list~Review~
-        +get_reviews_for_media(media_name) list~Review~
-        +get_reviews_by_user(user_name) list~Review~
-        +get_top_rated(n, media_type) list~tuple~
+        +bulk_review_from_file(path, user_name, max_workers) list
+        +get_reviews_for_media(media_name) list
+        +get_review_by_id(review_id) Review
+        +get_top_rated(n, media_type) list
         +get_credibility_adjusted_rating(media_name) dict
-        -_bulk_review_threaded(user_name, rows, max_workers) list~Review~
-        -_bulk_review_sequential(user_name, rows) list~Review~
+        -_bulk_review_threaded(user_name, rows, max_workers) list
         -_row_to_review(row)$ Review
     }
 
     class VoteService {
         +upvote_review(review_id, user_name) dict
         +downvote_review(review_id, user_name) dict
-        +get_vote_stats(review_id) dict|None
-        +get_user_votes(user_name) list~dict~
+        +get_vote_stats(review_id) dict
+        +get_user_votes(user_name) list
         -_vote_review(review_id, user_name, vote_type) dict
     }
 
     class NotificationService {
         <<observer>>
         +notify_new_review(media_name, reviewer_name, rating) int
-        +get_user_notifications(user_name, unread_only) list~dict~
+        +get_user_notifications(user_name, unread_only) list
         +mark_as_read(user_name, notification_id) int
         +get_unread_count(user_name) int
     }
@@ -238,60 +230,61 @@ classDiagram
         -UserService user_service
         -Redis redis_client
         +__init__(user_service)
-        +get_recommendations(user_name, n, media_type) list~dict~
-        -_get_genre_recommendations(genres, limit_per_genre, media_type) list~dict~
-        -_get_trending(limit, media_type) list~dict~
+        +get_recommendations(user_name, n, media_type) list
+        -_get_genre_recommendations(genres, limit_per_genre, media_type) list
+        -_get_trending(limit, media_type) list
     }
 
     class CacheConfig {
         <<config>>
-        +int CACHE_TTL_SECONDS$ = 120
-        +int CACHE_TTL_MINUTES$ = 2
-        +string CACHE_PREFIX_RECOMMENDATIONS$ = "rec"
-        +string CACHE_PREFIX_RATING$ = "rating"
-        +string CACHE_PREFIX_MEDIA_LIST$ = "media_list"
-        +string CACHE_PREFIX_USER_REPORT$ = "user_report"
+        +int CACHE_TTL_SECONDS$
+        +int CACHE_TTL_MINUTES$
+        +string CACHE_PREFIX_RECOMMENDATIONS$
+        +string CACHE_PREFIX_RATING$
+        +string CACHE_PREFIX_MEDIA_LIST$
+        +string CACHE_PREFIX_USER_REPORT$
     }
 
     class ReportService {
-        +get_user_activity_report(user_name) dict|None
-        +get_user_reviews(user_name, limit) list~dict~
-        +get_user_votes(user_name) list~dict~
+        +get_user_activity_report(user_name) dict
+        +get_user_reviews(user_name, limit) list
+        +get_user_votes(user_name) list
     }
 
     class RedisService {
         <<utility>>
-        +get_redis()$ Redis|None
+        +get_redis()$ Redis
     }
 
-    class DatabaseService {
+    class DatabaseHelpers {
         <<utility>>
         +get_connection()$ Connection
-        +get_user_id_by_name(name)$ int|None
-        +get_media_genre(name)$ string|None
+        +get_user_id_by_name(name)$ int
+        +get_media_genre(name)$ string
+    }
+
+    class DatabaseOp {
+        <<module>>
         +init_db()$
     }
 
-    %% Relationships
     ServiceFactory --> UserService : creates
     ServiceFactory --> MediaService : creates
     ServiceFactory --> ReviewService : creates
     ServiceFactory --> VoteService : creates
     ServiceFactory --> NotificationService : creates
     ServiceFactory --> RecommendationService : creates
-    
-    RecommendationService ..> CacheConfig : uses constants
-    ReviewService ..> CacheConfig : uses constants
-    ReportService ..> CacheConfig : uses constants
+
+    RecommendationService ..> CacheConfig : uses
+    ReviewService ..> CacheConfig : uses
+    ReportService ..> CacheConfig : uses
 ```
 
 ## 3. Sequence Diagram - Add Review with Notifications
 
 ```mermaid
----
-title: Add Review with Notifications - Media Review System
----
 sequenceDiagram
+    %% Title: Add Review with Notifications
     actor User
     participant Script as add_review.py
     participant SF as ServiceFactory
@@ -305,45 +298,45 @@ sequenceDiagram
     SF-->>Script: UserService
     Script->>DB: Get user by name
     DB-->>Script: User object
-    
+
     User->>Script: Enter media name
     Script->>SF: get_media_service()
     SF-->>Script: MediaService
     Script->>DB: Search media
     DB-->>Script: Media object
-    
-    User->>Script: Enter rating & comment
+
+    User->>Script: Enter rating and comment
     Script->>SF: get_review_service()
     SF-->>Script: ReviewService
     Script->>RS: add_review(media_name, user_name, rating, comment)
-    
+
     activate RS
-    RS->>DB: INSERT INTO reviews VALUES(...)
-    DB-->>RS: New review ID (cursor.lastrowid)
+    RS->>DB: INSERT INTO reviews
+    DB-->>RS: New review ID
     RS->>DB: SELECT review by ID
     DB-->>RS: Review row
-    
+
     Note over RS,NS: Observer Pattern Notification
     RS->>NS: notify_new_review(media_name, user_name, rating)
-    
+
     activate NS
     NS->>DB: SELECT genre FROM media WHERE name = ?
-    DB-->>NS: Genre (e.g., "scifi")
-    
-    NS->>DB: SELECT users WHERE subscribed to genre
+    DB-->>NS: Genre e.g. scifi
+
+    NS->>DB: SELECT users subscribed to genre
     DB-->>NS: List of subscribed user IDs
-    
+
     loop For each subscribed user
         NS->>DB: INSERT INTO notifications
     end
-    
+
     NS-->>RS: Notification count
     deactivate NS
-    
+
     RS-->>Script: Review object
     deactivate RS
-    
-    Script-->>User: ✅ Review added successfully
+
+    Script-->>User: Review added successfully
 ```
 
 ## 4. Sequence Diagram - Bulk Review with Threading
@@ -361,8 +354,8 @@ sequenceDiagram
     participant DB as SQLite
     participant NS as NotificationService
 
-    User->>Script: Provide CSV file
-    Script->>RS: bulk_review_from_file(csv, user, threading=True)
+    User->>Script: Provide CSV path and username
+    Script->>RS: bulk_review_from_file(csv_path, user_name, max_workers=4)
     RS->>RS: Parse CSV rows
     
     RS->>TP: Create ThreadPoolExecutor(max_workers=4)
@@ -391,7 +384,7 @@ sequenceDiagram
     
     TP->>RS: as_completed() yields results
     RS->>Script: List of Review objects
-    Script-->>User: ✔ All reviews added
+    Script-->>User: All reviews added
 ```
 
 ## 5. Sequence Diagram - Recommendation Generation (Redis Cache Strategy)
@@ -416,7 +409,7 @@ sequenceDiagram
     DB-->>US: List of subscriptions
     US-->>RecS: User object with subscriptions
     
-    rect rgb(103, 102, 102)
+    rect rgb(200, 220, 240)
         Note over RecS,Redis: Redis Cache (TTL: 2 min)
         RecS->>Redis: GET rec:{user}:{n}:{type}
         
@@ -434,9 +427,9 @@ sequenceDiagram
             Note over RecS,DB: SELECT ROUND(AVG(r.rating),2), COUNT(*)<br/>FROM (movies UNION ALL songs UNION ALL webshows) m<br/>JOIN reviews r ORDER BY avg_rating DESC
             DB-->>RecS: Global trending items
             
-            RecS->>RecS: Combine & deduplicate
+            RecS->>RecS: Combine and deduplicate
             
-            RecS->>Redis: SETEX rec:{user}:{n}:{type} CACHE_TTL_SECONDS <results>
+            RecS->>Redis: SETEX rec:user:n:type TTL=CACHE_TTL_SECONDS json_results
             Note over RecS,Redis: Cache for 2 min
             
             RecS-->>Script: Return fresh results
@@ -471,7 +464,7 @@ sequenceDiagram
         Note over RS,DB: SELECT ROUND(SUM(rating * weight) / SUM(weight), 2)<br/>WHERE weight = 1.0 + (upvotes - downvotes) * 0.1<br/>GROUP BY media_name
         DB-->>RS: Aggregated rating data (50-100ms)
         
-        RS->>Redis: SETEX rating:{media_name} CACHE_TTL_SECONDS <result>
+        RS->>Redis: SETEX rating:media_name TTL=CACHE_TTL_SECONDS json_result
         Note over RS,Redis: Cache for 2 min
         
         RS-->>Script: Return fresh result
@@ -483,11 +476,10 @@ sequenceDiagram
 ## 7. Component Diagram - System Architecture
 
 ```mermaid
----
-title: System Architecture - Media Review System
----
 graph TB
-    subgraph CLI["CLI Layer (scripts/)"]
+    %% Title: System Architecture - Media Review System
+
+    subgraph CLI["CLI Layer - 14 scripts"]
         direction LR
         S1[create_user.py]
         S2[add_review.py]
@@ -500,6 +492,9 @@ graph TB
         S9[top_rated.py]
         S10[user_activity.py]
         S11[media_rating.py]
+        S12[list_media.py]
+        S13[list_users.py]
+        S14[generate_fake_data.py]
     end
 
     subgraph Factory["Factory Layer (factory/)"]
@@ -553,6 +548,9 @@ graph TB
     S9 --> SF
     S10 --> RF
     S11 --> SF
+    S12 --> SF
+    S13 --> SF
+    S14 --> SF
 
     %% Factory to Services
     SF -.creates.-> US
@@ -595,110 +593,103 @@ graph TB
 ## 8. Entity Relationship Diagram
 
 ```mermaid
----
-title: Database Schema - Media Review System
----
 erDiagram
+    %% Title: Database Schema - Media Review System
+
     users ||--o{ user_subscriptions : has
     users ||--o{ reviews : writes
     users ||--o{ notifications : receives
     users ||--o{ review_votes : casts
-    
-    movies ||--o{ reviews : "reviewed_in"
-    songs ||--o{ reviews : "reviewed_in"
-    webshows ||--o{ reviews : "reviewed_in"
-    
+
+    movies ||--o{ reviews : reviewed_in
+    songs ||--o{ reviews : reviewed_in
+    webshows ||--o{ reviews : reviewed_in
+
     reviews ||--o{ review_votes : has
-    
+
     users {
-        int id PK "AUTOINCREMENT"
-        text name UK "COLLATE NOCASE unique"
+        int id PK
+        text name UK
     }
-    
+
     user_subscriptions {
-        int id PK "AUTOINCREMENT"
-        int user_id FK "References users(id)"
-        text genre "COLLATE NOCASE"
+        int id PK
+        int user_id FK
+        text genre
     }
-    
+
     movies {
-        int id PK "AUTOINCREMENT"
-        text name UK "COLLATE NOCASE unique"
-        text genre "COLLATE NOCASE"
-        text creator "Director name"
-        text studio "Production studio"
+        int id PK
+        text name UK
+        text genre
+        text creator
+        text studio
         int release_year
-        int seasons "Always 0 for movies"
+        int seasons
     }
-    
+
     songs {
-        int id PK "AUTOINCREMENT"
-        text name UK "COLLATE NOCASE unique"
-        text genre "COLLATE NOCASE"
-        text creator "Artist name"
-        text studio "Album name"
+        int id PK
+        text name UK
+        text genre
+        text creator
+        text studio
         int release_year
-        int seasons "Always 0 for songs"
+        int seasons
     }
-    
+
     webshows {
-        int id PK "AUTOINCREMENT"
-        text name UK "COLLATE NOCASE unique"
-        text genre "COLLATE NOCASE"
-        text creator "Showrunner/Creator"
-        text studio "Platform/Network"
+        int id PK
+        text name UK
+        text genre
+        text creator
+        text studio
         int release_year
-        int seasons "Number of seasons"
+        int seasons
     }
-    
+
     reviews {
-        int id PK "AUTOINCREMENT"
-        text media_name "COLLATE NOCASE"
-        text user_name "COLLATE NOCASE"
-        real rating "1.0 to 5.0"
+        int id PK
+        text media_name
+        text user_name
+        real rating
         text comment
-        text created_at "ISO datetime, default DATETIME('now')"
-        int upvotes "Default: 0"
-        int downvotes "Default: 0"
+        text created_at
+        int upvotes
+        int downvotes
     }
-    
+
     review_votes {
-        int id PK "AUTOINCREMENT"
-        int review_id FK "References reviews(id)"
-        text user_name "Voter username COLLATE NOCASE"
-        text vote_type "upvote or downvote"
+        int id PK
+        int review_id FK
+        text user_name
+        text vote_type
     }
-    
+
     notifications {
-        int id PK "AUTOINCREMENT"
-        int user_id FK "References users(id)"
-        text message "Notification text"
-        text media_name "COLLATE NOCASE"
-        int is_read "0=unread, 1=read, default 0"
-        text created_at "ISO datetime, default DATETIME('now')"
+        int id PK
+        int user_id FK
+        text message
+        text media_name
+        int is_read
+        text created_at
     }
 ```
 
 ## 9. State Diagram - Review Lifecycle
 
 ```mermaid
----
-title: Review Lifecycle State Diagram - Media Review System
----
 stateDiagram-v2
+    %% Title: Review Lifecycle State Diagram
+
     [*] --> Submitted : User submits review
-    
     Submitted --> Validating : Check constraints
-    
-    Validating --> Invalid : User/media not found
+    Validating --> Invalid : User or media not found
     Validating --> Persisting : Validation passed
-    
     Invalid --> [*] : Return error
-    
     Persisting --> Persisted : INSERT INTO reviews
-    
     Persisted --> Notifying : Trigger Observer Pattern
-    
+
     state Notifying {
         [*] --> CheckingSubscribers
         CheckingSubscribers --> NoSubscribers : No matches
@@ -706,73 +697,73 @@ stateDiagram-v2
         NoSubscribers --> [*]
         CreatingNotifications --> [*] : Notifications inserted
     }
-    
+
     Notifying --> Complete : Notifications sent
-    
     Complete --> [*] : Review added successfully
-    
-    note right of Validating
-        Checks:
-        - User exists
-        - Media exists
-    end note
 ```
 
 ## 10. Activity Diagram - Recommendation Algorithm
 
 ```mermaid
----
-title: Recommendation Algorithm Flow - Media Review System
----
 flowchart TD
-    Start([User requests recommendations]) --> GetUser[Get User object<br/>from UserService]
-    GetUser --> CheckCache{Check Redis Cache<br/>Tier 1: 1-2ms}
-    
-    CheckCache -->|Cache Hit| ReturnCached[Return cached results<br/>⚡ FAST: 1-2ms]
-    CheckCache -->|Cache Miss| CheckSubs{User has<br/>subscriptions?}
-    
-    CheckSubs -->|Yes| QueryGenre["Query subscribed genres<br/>Direct SQLite query<br/>Limit: 70% of results"]
+    %% Title: Recommendation Algorithm Flow
+
+    Start([User requests recommendations]) --> GetUser[Get User from UserService]
+    GetUser --> CheckCache{Check Redis Cache}
+
+    CheckCache -->|Cache Hit| ReturnCached[Return cached results FAST 1-2ms]
+    CheckCache -->|Cache Miss| CheckSubs{User has subscriptions?}
+
+    CheckSubs -->|Yes| QueryGenre[Query subscribed genres via SQLite UNION ALL - 70 pct]
     CheckSubs -->|No| SkipGenre[Skip to trending]
-    
-    QueryGenre --> LimitGenre[Limit 5 per genre<br/>Order by rating DESC]
+
+    QueryGenre --> LimitGenre[Limit 5 per genre - Order by rating DESC]
     LimitGenre --> MergeGenre[Collect genre results]
     SkipGenre --> MergeGenre
-    
-    MergeGenre --> CheckRemaining{Remaining<br/>slots?}
-    
-    CheckRemaining -->|Yes| QueryTrending["Query global trending<br/>30% of results<br/>Order by review count + rating"]
+
+    MergeGenre --> CheckRemaining{Remaining slots?}
+
+    CheckRemaining -->|Yes| QueryTrending[Query global trending - 30 pct]
     CheckRemaining -->|No| CacheResults
-    
-    QueryTrending --> Deduplicate[Exclude already seen media<br/>Avoid duplicates]
-    Deduplicate --> FillSlots[Fill remaining slots<br/>up to n=10]
-    FillSlots --> CacheResults[Cache in Redis<br/>TTL: 2 min]
-    
+
+    QueryTrending --> Deduplicate[Exclude already seen media]
+    Deduplicate --> FillSlots[Fill remaining slots up to n=10]
+    FillSlots --> CacheResults[Cache in Redis TTL 2 min]
+
     CacheResults --> Return[Return combined recommendations]
     ReturnCached --> DisplayResults
     Return --> DisplayResults([Display to user])
-
 ```
 
 ## 11. Deployment Diagram
 
 ```mermaid
 graph TB
-    subgraph "User Machine (Windows)"
-        subgraph "Rancher Desktop / Docker"
-            Redis[Redis Container<br/>Port: 6379]
+    subgraph UserMachine["User Machine - Windows"]
+        subgraph OptRedis["Optional: Redis on localhost:6379"]
+            Redis[Redis Server<br/>Port: 6379<br/>Docker or WSL or native]
         end
-        
-        subgraph "Python Virtual Environment (uv)"
-            Scripts[CLI Scripts<br/>src/scripts/*.py]
-            Services[Service Layer<br/>src/services/*.py]
-            Models[Domain Models<br/>src/models/*.py]
+
+        subgraph PyEnv["Python Virtual Environment - uv"]
+            Main[main.py<br/>argparse dispatcher]
+            Scripts[CLI Scripts<br/>src/scripts]
+            Factory[Factory Layer<br/>src/factory]
+            Services[Service Layer<br/>src/services]
+            Database[src/database/database_op.py<br/>SQLite schema init]
+            Models[Domain Models<br/>src/models]
+            Utils[src/utils<br/>database_helpers, redis_helpers<br/>cache_config, input, display]
         end
-        
-        SQLiteFile[(SQLite Database<br/>review_system.db)]
+
+        SQLiteFile[(SQLite Database<br/>review_system.db<br/>WAL mode)]
     end
-    
-    Scripts --> Services
+
+    Main --> Scripts
+    Scripts --> Factory
+    Factory --> Services
     Services --> Models
-    Services --> Redis
-    Services --> SQLiteFile
+    Services --> Database
+    Database --> Utils
+    Services --> Utils
+    Utils --> SQLiteFile
+    Utils -.optional.-> Redis
 ```
