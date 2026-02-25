@@ -360,26 +360,28 @@ sequenceDiagram
     
     RS->>TP: Create ThreadPoolExecutor(max_workers=4)
     
-    par Thread 1
-        RS->>T1: submit(add_review, row1)
-        T1->>DB: INSERT review
-        T1->>NS: notify_new_review
-        T1-->>TP: Review object
-    and Thread 2
-        RS->>T2: submit(add_review, row2)
-        T2->>DB: INSERT review
-        T2->>NS: notify_new_review
-        T2-->>TP: Review object
-    and Thread 3
-        RS->>T3: submit(add_review, row3)
-        T3->>DB: INSERT review
-        T3->>NS: notify_new_review
-        T3-->>TP: Review object
-    and Thread 4
-        RS->>T4: submit(add_review, row4)
-        T4->>DB: INSERT review
-        T4->>NS: notify_new_review
-        T4-->>TP: Review object
+    rect rgba(155, 157, 160, 0.33)
+        par Thread 1
+            RS->>T1: submit(add_review, row1)
+            T1->>DB: INSERT review
+            T1->>NS: notify_new_review
+            T1-->>TP: Review object
+        and Thread 2
+            RS->>T2: submit(add_review, row2)
+            T2->>DB: INSERT review
+            T2->>NS: notify_new_review
+            T2-->>TP: Review object
+        and Thread 3
+            RS->>T3: submit(add_review, row3)
+            T3->>DB: INSERT review
+            T3->>NS: notify_new_review
+            T3-->>TP: Review object
+        and Thread 4
+            RS->>T4: submit(add_review, row4)
+            T4->>DB: INSERT review
+            T4->>NS: notify_new_review
+            T4-->>TP: Review object
+        end
     end
     
     TP->>RS: as_completed() yields results
@@ -409,7 +411,7 @@ sequenceDiagram
     DB-->>US: List of subscriptions
     US-->>RecS: User object with subscriptions
     
-    rect rgb(200, 220, 240)
+    rect rgba(155, 157, 160, 0.33)
         Note over RecS,Redis: Redis Cache (TTL: 2 min)
         RecS->>Redis: GET rec:{user}:{n}:{type}
         
@@ -453,21 +455,22 @@ sequenceDiagram
     Script->>RS: get_credibility_adjusted_rating(media_name)
     
     RS->>Redis: GET rating:{media_name}
-    
-    alt Cache Hit (within 2 min TTL)
-        Redis-->>RS: Cached rating data
-        RS-->>Script: Return cached result (1ms)
-    else Cache Miss or Expired
-        Redis-->>RS: None
-        
-        RS->>DB: Complex Query with Credibility
-        Note over RS,DB: SELECT ROUND(SUM(rating * weight) / SUM(weight), 2)<br/>WHERE weight = 1.0 + (upvotes - downvotes) * 0.1<br/>GROUP BY media_name
-        DB-->>RS: Aggregated rating data (50-100ms)
-        
-        RS->>Redis: SETEX rating:media_name TTL=CACHE_TTL_SECONDS json_result
-        Note over RS,Redis: Cache for 2 min
-        
-        RS-->>Script: Return fresh result
+    rect rgba(155, 157, 160, 0.33)
+        alt Cache Hit (within 2 min TTL)
+            Redis-->>RS: Cached rating data
+            RS-->>Script: Return cached result (1ms)
+        else Cache Miss or Expired
+            Redis-->>RS: None
+            
+            RS->>DB: Complex Query with Credibility
+            Note over RS,DB: SELECT ROUND(SUM(rating * weight) / SUM(weight), 2)<br/>WHERE weight = 1.0 + (upvotes - downvotes) * 0.1<br/>GROUP BY media_name
+            DB-->>RS: Aggregated rating data (50-100ms)
+            
+            RS->>Redis: SETEX rating:media_name TTL=CACHE_TTL_SECONDS json_result
+            Note over RS,Redis: Cache for 2 min
+            
+            RS-->>Script: Return fresh result
+        end
     end
     
     Script-->>User: Display weighted rating
