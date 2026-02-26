@@ -1,9 +1,9 @@
-﻿from database.database_op import get_connection
+from database.database_op import get_connection
 from models.media import Media, MediaFactory
 
 
 class MediaService:
-    """Manages media items via SQLite – uses MediaFactory for reconstruction."""
+    """Manages media items via SQLite - uses MediaFactory for reconstruction."""
 
     _TABLE_BY_TYPE = {
         "movie": "movies",

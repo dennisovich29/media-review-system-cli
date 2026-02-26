@@ -1,5 +1,5 @@
 """
-Service Factory Pattern - Centralized service creation with dependency management.
+Service Registry - Centralized service management and singleton access.
 
 Provides singleton instances of services with proper dependency injection.
 """
@@ -13,9 +13,9 @@ from services.notification_service import NotificationService
 from services import redis as cache_service
 
 
-class ServiceFactory:
+class ServiceRegistry:
     """
-    Factory Pattern for creating service instances.
+    Registry Pattern for managing service instances.
     
     Manages service dependencies and provides singleton instances.
     All services are lazily initialized on first access.

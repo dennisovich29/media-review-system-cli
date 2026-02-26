@@ -1,4 +1,4 @@
-﻿from database.database_op import get_connection
+from database.database_op import get_connection
 from models.user import User
 
 

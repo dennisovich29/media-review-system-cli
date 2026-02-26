@@ -1,4 +1,4 @@
-﻿"""
+"""
 NotificationService: Observer Pattern implementation for review notifications.
 
 When a review is added, this service notifies subscribed users who follow

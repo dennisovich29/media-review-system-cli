@@ -14,7 +14,7 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 
 4. **ThreadPoolExecutor**: Concurrent bulk review processing with configurable worker threads (default: 4). Each worker opens its own SQLite connection and triggers Observer notifications independently.
 
-5. **Factory Pattern**: ServiceFactory provides singleton service instances with automatic dependency injection. ReportFactory generates user activity, review, and voting reports. Centralizes service creation and decouples consumers from dependency management.
+5. **Registry & Facade Patterns**: ServiceRegistry provides singleton service instances with automatic dependency injection. ReportFacade simplifies generation of user activity, review, and voting reports. Centralizes service management and decouples consumers from dependency management.
 
 6. **Observer Pattern**: ReviewService triggers NotificationService via dependency injection when reviews are added. Decouples review logic from notification logic, enabling extensibility (email, push notifications) without modifying core service code.
 
@@ -28,7 +28,7 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 
 3. **Recommendation System**: Hybrid algorithm combining 70% genre-based personalization (user subscriptions) + 30% global trending media. Uses Redis caching (TTL: 2 min) with minimum 2-review quality filter.
 
-4. **User Report Generation**: Comprehensive activity reports via ReportFactory showing total reviews, voting statistics, most-reviewed genres, and user contribution metrics. Aggregates data across reviews and votes with formatted CLI output.
+4. **User Report Generation**: Comprehensive activity reports via ReportFacade showing total reviews, voting statistics, most-reviewed genres, and user contribution metrics. Aggregates data across reviews and votes with formatted CLI output.
 
 ## Why SQLite?
 
@@ -41,21 +41,19 @@ A SQLite-backed, CLI-driven media review and recommendation platform built with 
 
 The system is organized as a classic layered architecture. Each layer has a single, well-defined responsibility and only communicates with the layer directly below it.
 
-```
-  CLI entry point  (main.py)
-        │
-        ▼
-  Factory layer    (factory/)
-        │
-        ▼
-  Service layer    (services/)
-        │
-        ▼
-  Model layer      (models/)
-        │
-        ▼
+  CLI entry point   (main.py)
+         │
+         ▼
+  Registry/Facade   (registry/, facades/)
+         │
+         ▼
+  Service layer     (services/)
+         │
+         ▼
+  Model layer       (models/)
+         │
+         ▼
 SQLite via sqlite3  (database/database_op.py)
-```
 
 The database layer uses SQLite with Python's built-in `sqlite3` module. WAL journal mode and foreign-key enforcement are enabled on every connection. Multithreaded workloads (bulk reviews) are handled via `ThreadPoolExecutor` with configurable worker threads (default: 4).
 
@@ -69,10 +67,12 @@ ReviewSystemCli/
 │   ├── database/              # Database layer 
 │   │    └── database_op.py       # SQLite schema initialization (sqlite3, WAL journeling mode)
 │   │
-│   ├── factory/             # Factory pattern implementations
+│   ├── registry/              # Service Registry pattern (Singleton management)
 │   │   ├── __init__.py
-│   │   ├── service_factory.py    # Singleton factory for service creation with DI
-│   │   └── report_factory.py     # Factory for generating user activity reports
+│   │   └── service_registry.py   # Centralized service access with DI
+│   │
+│   ├── facades/               # Facade pattern implementations
+│   │   └── report_facade.py      # Simplified interface for activity reports
 │   │
 │   ├── models/              # Domain models (not ORM — plain Python classes)
 │   │   ├── __init__.py
@@ -102,7 +102,7 @@ ReviewSystemCli/
 │   │   ├── recommend.py          # Personalized recommendations (Redis cache)
 │   │   ├── top_rated.py          # View top-rated media globally
 │   │   ├── notifications.py      # View genre-based notifications
-│   │   ├── user_activity.py      # User report generation via ReportFactory
+│   │   ├── user_activity.py      # User report generation via ReportFacade
 │   │   ├── list_media.py         # List all media with Redis cache
 │   │   ├── list_users.py         # List all registered users
 │   │   ├── cache_refresher.py    # Background daemon — evicts stale Redis keys every 2 min
@@ -136,12 +136,12 @@ ReviewSystemCli/
 
 The entry point. Parses arguments with `argparse` and delegates to the appropriate script function. Each script in `scripts/` handles a single command and contains no business logic.
 
-### Factory Layer — `factory/`
+### Registry & Facade Layer — `registry/` and `facades/`
 
-Implements the **Factory Pattern** to centralize service creation and dependency management:
+Implements behavioral patterns to simplify usage and manage lifecycle:
 
-- **ServiceFactory**: Provides singleton instances of services with proper dependency injection
-- **ReportFactory**: Creates different types of user activity and voting reports
+- **ServiceRegistry**: Provides singleton instances of services with proper dependency injection
+- **ReportFacade**: Provides a simplified interface for generating complex user activity reports
 
 ### Service Layer — `services/`
 
@@ -248,32 +248,33 @@ Genre-based notifications triggered when reviews are submitted.
 
 ## Design Patterns
 
-### Factory Pattern — Service Creation & Dependency Injection
+### Registry Pattern — Service Management & Dependency Injection
 
-The **ServiceFactory** centralizes service instantiation and manages dependencies automatically:
+The **ServiceRegistry** centralizes service retrieval and manages dependencies automatically:
 
 ```python
-# ServiceFactory provides singleton instances
-review_service = ServiceFactory.get_review_service()
+# ServiceRegistry provides singleton instances
+review_service = ServiceRegistry.get_review_service()
 # ↑ Automatically injects NotificationService and CacheService
 
-recommendation_service = ServiceFactory.get_recommendation_service()
+recommendation_service = ServiceRegistry.get_recommendation_service()
 # ↑ Automatically injects UserService
 ```
 
 **Benefits:**
 
-- Single source of truth for service dependencies
+- Single source of truth for service instances
 - Lazy initialization — services are created only when needed
-- Easy testing — factory can be reset between tests
-- Decouples service consumers from dependency management
+- Decouples consumers from complex service construction
 
-The **ReportFactory** follows the same pattern for generating user activity reports:
+### Facade Pattern — Simplified Reporting
+
+The **ReportFacade** provides a high-level API for generating user activity reports, hiding the complexity of the underlying `ReportService`:
 
 ```python
-ReportFactory.generate_user_activity_report(username)
-ReportFactory.generate_user_reviews_report(username, limit=10)
-ReportFactory.generate_user_votes_report(username)
+ReportFacade.generate_user_activity_report(username)
+ReportFacade.generate_user_reviews_report(username, limit=10)
+ReportFacade.generate_user_votes_report(username)
 ```
 
 ### Observer Pattern — Review Notifications
@@ -295,7 +296,7 @@ SQLite INSERT into notifications
 
 **How it works:**
 
-1. `ServiceFactory.get_review_service()` injects `NotificationService` into `ReviewService`
+1. `ServiceRegistry.get_review_service()` injects `NotificationService` into `ReviewService`
 2. When `add_review()` is called, `ReviewService` triggers `notify_new_review()`
 3. `NotificationService` queries users subscribed to the media's genre
 4. Notifications are created for all matching subscribers (excluding the reviewer)
@@ -753,7 +754,8 @@ Breaking Bad, 5, Best TV series ever made
 cd ReviewSystemCli
 ```
 
-2. **Install dependencies:**
+1. **Install dependencies:**
+
 ```bash
 uv sync
 ```
@@ -765,7 +767,7 @@ This installs:
 
 > `sqlite3` is part of Python's standard library and requires no separate installation.
 
-3. **Configure SQLite database path (optional):**
+1. **Configure SQLite database path (optional):**
 
 By default, the database file is created as `review_system.db` in the working directory. Override with an environment variable:
 
@@ -781,7 +783,8 @@ All cache settings (TTL, key prefixes) are centralized in [src/utils/cache_confi
 CACHE_TTL_SECONDS = 120  # 2 minutes (modify to change all caches)
 ```
 
-4. **Initialize the database:**
+1. **Initialize the database:**
+
 ```bash
 uv run python src/main.py --generate-data
 ```

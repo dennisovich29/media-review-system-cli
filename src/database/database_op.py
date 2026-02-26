@@ -1,4 +1,4 @@
-﻿"""
+"""
 Central SQLite database schema management.
 Imports helper functions from utils for backward compatibility.
 """

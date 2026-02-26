@@ -1,4 +1,4 @@
-﻿import json
+import json
 from database.database_op import get_connection
 from services.user_service import UserService
 from utils.redis_helpers import get_redis

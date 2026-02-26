@@ -4,7 +4,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.report_factory import ReportFactory
+from facades.report_facade import ReportFacade
 from utils.input_helpers import prompt_and_validate_user
 from utils.display_helpers import (
     print_section_header,
@@ -29,7 +29,7 @@ def main():
     
     # Generate report
     print("\n⏳ Generating activity report...")
-    report = ReportFactory.generate_user_activity_report(user.name)
+    report = ReportFacade.generate_user_activity_report(user.name)
     
     if not report:
         print(f"✘ Could not generate report for user '{user.name}'")

@@ -7,7 +7,7 @@ import random
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from database.database_op import get_connection
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 from models.media import Movie, Song, WebShow
 from models.review import Review
 
@@ -131,7 +131,7 @@ def clear_all_data():
 
 def generate_users_from_model(count: int = 15) -> list:
     """Generate User model instances and persist via UserService."""
-    user_service = ServiceFactory.get_user_service()
+    user_service = ServiceRegistry.get_user_service()
     users = []
 
     print("👥 Generating Users using User Model...")
@@ -153,7 +153,7 @@ def generate_users_from_model(count: int = 15) -> list:
 
 def generate_media_from_model(movies_count: int = 100, songs_count: int = 100, webshows_count: int = 100) -> list:
     """Generate Media model instances (Movie, Song, WebShow) and persist via MediaService."""
-    media_service = ServiceFactory.get_media_service()
+    media_service = ServiceRegistry.get_media_service()
     media_list = []
 
     # Movies using Movie model
@@ -269,7 +269,7 @@ def generate_media_from_model(movies_count: int = 100, songs_count: int = 100, w
 
 def generate_reviews_from_model(users_list: list, media_list: list, reviews_per_user: int = 4) -> int:
     """Generate Review model instances and persist via ReviewService."""
-    review_service = ServiceFactory.get_review_service()
+    review_service = ServiceRegistry.get_review_service()
     review_count = 0
 
     print(f"\n⭐ Generating Reviews using Review Model ({reviews_per_user} per user)...")

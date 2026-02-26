@@ -1,12 +1,12 @@
-"""Factory for creating report-related services and generating reports."""
+"""Report Facade - Simplified interface for generating reports."""
 from typing import Dict, Any
 from services.report_service import ReportService
 
 
-class ReportFactory:
+class ReportFacade:
     """
-    Factory class for report generation.
-    Provides different types of reports and analytics.
+    Facade class for report generation.
+    Provides a simplified interface for complex reporting analytics.
     """
     
     _report_service = None
@@ -64,5 +64,5 @@ class ReportFactory:
     
     @classmethod
     def reset(cls):
-        """Reset factory for testing."""
+        """Reset facade singleton for testing."""
         cls._report_service = None

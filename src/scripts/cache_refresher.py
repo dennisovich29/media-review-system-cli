@@ -1,4 +1,4 @@
-﻿"""
+"""
 Background scheduler that keeps the Redis recommendation cache warm.
 SQLite has no materialized views, so this script simply invalidates
 Redis cache keys on a schedule so stale entries are refreshed on next
@@ -37,7 +37,7 @@ def refresh_loop(interval_minutes: int = CACHE_TTL_MINUTES):
     """
     interval_seconds = interval_minutes * 60
     
-    print(f" Cache Refresher started (SQLite mode — Redis TTL invalidation only)")
+    print(f" Cache Refresher started (SQLite mode � Redis TTL invalidation only)")
     print(f"   Refresh interval: {interval_minutes} minutes")
     print(f"   Press CTRL+C to stop\n")
     

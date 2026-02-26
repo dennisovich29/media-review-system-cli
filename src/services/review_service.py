@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from database.database_op import get_connection
 from models.review import Review

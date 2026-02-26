@@ -1,4 +1,4 @@
-﻿"""Vote service for managing review voting system."""
+"""Vote service for managing review voting system."""
 from database.database_op import get_connection
 
 

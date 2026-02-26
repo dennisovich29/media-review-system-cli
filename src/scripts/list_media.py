@@ -5,13 +5,13 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 from utils.redis_helpers import get_redis
 from utils.cache_config import CACHE_TTL_SECONDS, CACHE_PREFIX_MEDIA_LIST
 
 
 def main():
-    media_service = ServiceFactory.get_media_service()
+    media_service = ServiceRegistry.get_media_service()
     redis_client = get_redis()
     
     # Prompt for media type filter

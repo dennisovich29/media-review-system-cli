@@ -4,15 +4,15 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 from utils.input_helpers import prompt_and_validate_user
 from utils.display_helpers import display_review
 
 
 def main():
-    review_service = ServiceFactory.get_review_service()
-    vote_service = ServiceFactory.get_vote_service()
-    user_service = ServiceFactory.get_user_service()
+    review_service = ServiceRegistry.get_review_service()
+    vote_service = ServiceRegistry.get_vote_service()
+    user_service = ServiceRegistry.get_user_service()
 
     # Get voter
     user = prompt_and_validate_user("Enter your username: ")

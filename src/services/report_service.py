@@ -1,4 +1,4 @@
-﻿"""Report service for generating user activity and analytics reports."""
+"""Report service for generating user activity and analytics reports."""
 from typing import Dict, List, Any
 from database.database_op import get_connection
 

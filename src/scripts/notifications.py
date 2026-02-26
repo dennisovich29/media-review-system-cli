@@ -4,12 +4,12 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 from utils.input_helpers import prompt_and_validate_user
 
 
 def main():
-    notification_service = ServiceFactory.get_notification_service()
+    notification_service = ServiceRegistry.get_notification_service()
 
     # Ask for username
     user = prompt_and_validate_user("Enter username to get notifications: ")

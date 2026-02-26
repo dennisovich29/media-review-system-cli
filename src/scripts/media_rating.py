@@ -4,12 +4,12 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 
 
 def main():
-    review_service = ServiceFactory.get_review_service()
-    media_service = ServiceFactory.get_media_service()
+    review_service = ServiceRegistry.get_review_service()
+    media_service = ServiceRegistry.get_media_service()
 
     # Ask for media name
     media_name = input("Enter media name to view rating: ").strip()

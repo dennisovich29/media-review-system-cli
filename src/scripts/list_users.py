@@ -4,11 +4,11 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 
 
 def main():
-    user_service = ServiceFactory.get_user_service()
+    user_service = ServiceRegistry.get_user_service()
     users = user_service.list_users()
 
     if not users:

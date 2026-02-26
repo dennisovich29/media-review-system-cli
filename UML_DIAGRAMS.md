@@ -7,9 +7,10 @@ ReviewSystemCli/
 ├── src/
 │   ├── database/                   # Database Module
 │   │   └── database_op.py         # SQLite schema init + re-exports DB helpers
-│   ├── factory/                    # Factory Pattern
-│   │   ├── service_factory.py     # Singleton service factory with DI
-│   │   └── report_factory.py      # Report generation factory
+│   ├── registry/                   # Service Registry (Singleton DI)
+│   │   ├── service_registry.py    # Singleton service manager
+│   ├── facades/                    # Facade Pattern
+│   │   └── report_facade.py       # Simplified reporting interface
 │   ├── models/                     # Domain Models (plain Python, not ORM)
 │   │   ├── user.py                # User model with genre subscriptions
 │   │   ├── media.py               # Media models + MediaFactory
@@ -33,7 +34,7 @@ ReviewSystemCli/
 │   │   ├── recommend.py           # Personalized recommendations
 │   │   ├── top_rated.py           # Top-rated media
 │   │   ├── notifications.py       # View user notifications
-│   │   ├── user_activity.py       # Activity reports (via ReportFactory)
+│   │   ├── user_activity.py       # Activity reports (via ReportFacade)
 │   │   ├── media_rating.py        # Credibility-weighted ratings
 │   │   ├── list_media.py          # List all media with Redis cache
 │   │   ├── list_users.py          # List all registered users
@@ -152,7 +153,7 @@ classDiagram
 classDiagram
     %% Title: Service Layer and Factories - Media Review System
 
-    class ServiceFactory {
+    class ServiceRegistry {
         <<singleton>>
         -ReviewService _review_service$
         -UserService _user_service$
@@ -169,8 +170,8 @@ classDiagram
         +reset()$
     }
 
-    class ReportFactory {
-        <<singleton>>
+    class ReportFacade {
+        <<facade>>
         -ReportService _report_service$
         +get_report_service()$ ReportService
         +generate_user_activity_report(user_name)$ dict
@@ -268,16 +269,14 @@ classDiagram
         +init_db()$
     }
 
-    ServiceFactory --> UserService : creates
-    ServiceFactory --> MediaService : creates
-    ServiceFactory --> ReviewService : creates
-    ServiceFactory --> VoteService : creates
-    ServiceFactory --> NotificationService : creates
-    ServiceFactory --> RecommendationService : creates
+    ServiceRegistry --> UserService : manages
+    ServiceRegistry --> MediaService : manages
+    ServiceRegistry --> ReviewService : manages
+    ServiceRegistry --> VoteService : manages
+    ServiceRegistry --> NotificationService : manages
+    ServiceRegistry --> RecommendationService : manages
 
-    RecommendationService ..> CacheConfig : uses
-    ReviewService ..> CacheConfig : uses
-    ReportService ..> CacheConfig : uses
+    ReportFacade --> ReportService : delegates
 ```
 
 ## 3. Sequence Diagram - Add Review with Notifications
@@ -287,27 +286,27 @@ sequenceDiagram
     %% Title: Add Review with Notifications
     actor User
     participant Script as add_review.py
-    participant SF as ServiceFactory
+    participant SR as ServiceRegistry
     participant RS as ReviewService
     participant DB as SQLite
     participant NS as NotificationService
     participant Redis
-
+ 
     User->>Script: Enter username
-    Script->>SF: get_user_service()
-    SF-->>Script: UserService
+    Script->>SR: get_user_service()
+    SR-->>Script: UserService
     Script->>DB: Get user by name
     DB-->>Script: User object
-
+ 
     User->>Script: Enter media name
-    Script->>SF: get_media_service()
-    SF-->>Script: MediaService
+    Script->>SR: get_media_service()
+    SR-->>Script: MediaService
     Script->>DB: Search media
     DB-->>Script: Media object
-
+ 
     User->>Script: Enter rating and comment
-    Script->>SF: get_review_service()
-    SF-->>Script: ReviewService
+    Script->>SR: get_review_service()
+    SR-->>Script: ReviewService
     Script->>RS: add_review(media_name, user_name, rating, comment)
 
     activate RS
@@ -500,10 +499,14 @@ graph TB
         S14[generate_fake_data.py]
     end
 
-    subgraph Factory["Factory Layer (factory/)"]
+    subgraph Registry["Registry Layer (registry/)"]
         direction TB
-        SF[ServiceFactory<br/>Singleton Pattern]
-        RF[ReportFactory<br/>Singleton Pattern]
+        SR[ServiceRegistry<br/>Registry Pattern]
+    end
+
+    subgraph Facade["Facade Layer (facades/)"]
+        direction TB
+        RF[ReportFacade<br/>Facade Pattern]
     end
 
     subgraph Services["Service Layer (services/)"]
@@ -539,30 +542,30 @@ graph TB
         RD[(Redis Cache<br/>Port 6379)]
     end
 
-    %% CLI to Factory
-    S1 --> SF
-    S2 --> SF
-    S3 --> SF
-    S4 --> SF
-    S5 --> SF
-    S6 --> SF
-    S7 --> SF
-    S8 --> SF
-    S9 --> SF
+    %% CLI to Registry/Facade
+    S1 --> SR
+    S2 --> SR
+    S3 --> SR
+    S4 --> SR
+    S5 --> SR
+    S6 --> SR
+    S7 --> SR
+    S8 --> SR
+    S9 --> SR
     S10 --> RF
-    S11 --> SF
-    S12 --> SF
-    S13 --> SF
-    S14 --> SF
+    S11 --> SR
+    S12 --> SR
+    S13 --> SR
+    S14 --> SR
 
-    %% Factory to Services
-    SF -.creates.-> US
-    SF -.creates.-> MS
-    SF -.creates.-> RS
-    SF -.creates.-> VS
-    SF -.creates.-> NS
-    SF -.creates.-> RCS
-    RF -.creates.-> RPS
+    %% Registry to Services
+    SR -.manages.-> US
+    SR -.manages.-> MS
+    SR -.manages.-> RS
+    SR -.manages.-> VS
+    SR -.manages.-> NS
+    SR -.manages.-> RCS
+    RF -.delegates.-> RPS
 
     %% Service Dependencies
     RS --> NS
@@ -750,7 +753,8 @@ graph TB
         subgraph PyEnv["Python Virtual Environment - uv"]
             Main[main.py<br/>argparse dispatcher]
             Scripts[CLI Scripts<br/>src/scripts]
-            Factory[Factory Layer<br/>src/factory]
+            Registry[Registry Layer<br/>src/registry]
+            Facade[Facade Layer<br/>src/facades]
             Services[Service Layer<br/>src/services]
             Database[src/database/database_op.py<br/>SQLite schema init]
             Models[Domain Models<br/>src/models]
@@ -761,8 +765,10 @@ graph TB
     end
 
     Main --> Scripts
-    Scripts --> Factory
-    Factory --> Services
+    Scripts --> Registry
+    Scripts --> Facade
+    Registry --> Services
+    Facade --> Services
     Services --> Models
     Services --> Database
     Database --> Utils

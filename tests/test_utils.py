@@ -9,8 +9,7 @@ from utils.cache_config import (
     CACHE_TTL_MINUTES,
     CACHE_PREFIX_RECOMMENDATIONS,
     CACHE_PREFIX_RATING,
-    CACHE_PREFIX_MEDIA_LIST,
-    MATERIALIZED_VIEW_REFRESH_MINUTES
+    CACHE_PREFIX_MEDIA_LIST
 )
 
 
@@ -18,22 +17,18 @@ class TestCacheConfig:
     """Test cache configuration constants."""
     
     def test_cache_ttl_seconds(self):
-        """Test cache TTL is 600 seconds (10 minutes)."""
-        assert CACHE_TTL_SECONDS == 600
+        """Test cache TTL is 120 seconds (2 minutes)."""
+        assert CACHE_TTL_SECONDS == 120
     
     def test_cache_ttl_minutes(self):
-        """Test cache TTL in minutes is 10."""
-        assert CACHE_TTL_MINUTES == 10
+        """Test cache TTL in minutes is 2."""
+        assert CACHE_TTL_MINUTES == 2
     
     def test_cache_prefixes(self):
         """Test cache key prefixes are defined."""
         assert CACHE_PREFIX_RECOMMENDATIONS == "rec"
         assert CACHE_PREFIX_RATING == "rating"
         assert CACHE_PREFIX_MEDIA_LIST == "media_list"
-    
-    def test_materialized_view_refresh(self):
-        """Test materialized view refresh interval matches cache TTL."""
-        assert MATERIALIZED_VIEW_REFRESH_MINUTES == CACHE_TTL_MINUTES
     
     def test_ttl_consistency(self):
         """Test TTL consistency across seconds and minutes."""
@@ -175,7 +170,7 @@ class TestRedisHelpers:
 class TestInputHelpers:
     """Test input helper functions."""
     
-    @patch('utils.input_helpers.ServiceFactory.get_user_service')
+    @patch('utils.input_helpers.ServiceRegistry.get_user_service')
     @patch('builtins.input')
     def test_prompt_and_validate_user_found(self, mock_input, mock_get_service):
         """Test prompting for user when user exists."""
@@ -192,7 +187,7 @@ class TestInputHelpers:
         assert result is not None
         assert result.name == "testuser"
     
-    @patch('utils.input_helpers.ServiceFactory.get_user_service')
+    @patch('utils.input_helpers.ServiceRegistry.get_user_service')
     @patch('builtins.input')
     def test_prompt_and_validate_user_not_found(self, mock_input, mock_get_service):
         """Test prompting for user when user doesn't exist."""

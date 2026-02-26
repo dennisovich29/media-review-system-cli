@@ -1,6 +1,6 @@
 """Input validation helper functions for CLI scripts."""
 
-from factory.service_factory import ServiceFactory
+from registry.service_registry import ServiceRegistry
 from models.user import User
 
 
@@ -14,7 +14,7 @@ def prompt_and_validate_user(prompt_message: str = "Enter username: ") -> User |
     Returns:
         User object if found, None if validation fails
     """
-    user_service = ServiceFactory.get_user_service()
+    user_service = ServiceRegistry.get_user_service()
     
     user_name = input(prompt_message).strip()
     
